@@ -101,7 +101,7 @@
           <button type="button" onclick="closeRoleMenu(); openLoginModal();"
                   class="w-full text-left px-2 py-1.5 rounded-md text-sm text-gray-300 hover:bg-gray-800 hover:text-gray-100 transition">切換身分</button>
           <button type="button" id="secPauseBtn" onclick="closeRoleMenu(); secTogglePause();"
-                  class="hidden w-full text-left px-2 py-1.5 rounded-md text-sm text-red-300 hover:bg-gray-800 hover:text-red-200 transition">🔒 緊急暫停</button>
+                  class="hidden w-full text-left px-2 py-1.5 rounded-md text-sm text-red-300 hover:bg-gray-800 hover:text-red-200 transition">緊急暫停</button>
           <button type="button" onclick="closeRoleMenu(); logout();"
                   class="w-full text-left px-2 py-1.5 rounded-md text-sm text-gray-300 hover:bg-gray-800 hover:text-gray-100 transition">登出</button>
         </div>
@@ -145,7 +145,7 @@
     <!-- v43：倉庫人員暫停中（只有管理員看得到） -->
     <div id="secBanner" role="status" class="hidden sticky top-0 z-40 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 bg-red-900/90 border border-red-700 text-red-100 rounded-lg px-4 py-2.5 text-sm">
       <span id="secBannerText" class="font-semibold"></span>
-      <button type="button" onclick="secSetPause(false)" class="bg-red-600 hover:bg-red-500 text-gray-100 text-xs font-semibold px-3 py-1.5 rounded-md transition">解除</button>
+      <button type="button" onclick="secPromptAndSetPause(false)" class="bg-red-600 hover:bg-red-500 text-gray-100 text-xs font-semibold px-3 py-1.5 rounded-md transition">解除</button>
     </div>
     <div id="viewSearch" class="max-w-3xl mx-auto space-y-6">
 
@@ -3092,7 +3092,7 @@
       const on = isA && secActive();
       if (btn) {
         btn.classList.toggle('hidden', !isA);
-        btn.textContent = on ? '🔓 解除暫停' : '🔒 緊急暫停';
+        btn.textContent = on ? '解除暫停' : '緊急暫停';
       }
       if (banner) {
         banner.classList.toggle('hidden', !on);
@@ -3114,24 +3114,95 @@
         else if (!handleAuthError(r)) secRender();
       } catch (e) { secRender(); } finally { secState.busy = false; }
     }
-    async function secSetPause(on) {
+    // v44：手動暫停／解除要再輸入暫停密碼（只送一次，不存 localStorage；輸入框用 password、關掉自動填入）
+    function secAskPausePassword(on) {
+      return new Promise(resolve => {
+        const prev = document.getElementById('secPausePwModal');
+        if (prev) prev.remove();
+        const ov = document.createElement('div');
+        ov.id = 'secPausePwModal';
+        ov.className = 'fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4';
+        ov.setAttribute('role', 'dialog');
+        ov.setAttribute('aria-modal', 'true');
+        ov.setAttribute('aria-labelledby', 'secPausePwTitle');
+        ov.innerHTML = `
+          <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+            <h3 id="secPausePwTitle" class="text-base font-bold text-gray-100">${on ? '緊急暫停' : '解除暫停'}</h3>
+            <p class="text-sm text-gray-300">請輸入暫停密碼</p>
+            <div class="space-y-1.5">
+              <label for="secPausePwInput" class="block text-xs font-semibold text-gray-300">暫停密碼</label>
+              <input type="password" id="secPausePwInput" name="sec-pause-pw" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false"
+                     data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
+                     class="w-full bg-gray-950 border border-gray-700 focus:border-amber-500 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500">
+              <p id="secPausePwErr" class="hidden text-xs text-red-400 pt-1"></p>
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button type="button" id="secPausePwCancel" class="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold py-2 rounded-lg transition">取消</button>
+              <button type="button" id="secPausePwOk" class="${on ? 'bg-red-600 hover:bg-red-500 shadow-md shadow-red-600/30' : 'bg-green-600 hover:bg-green-500 shadow-md shadow-green-600/30'} flex-1 text-gray-100 text-sm font-semibold py-2 rounded-lg transition">${on ? '暫停' : '解除'}</button>
+            </div>
+          </div>`;
+        const inp = () => ov.querySelector('#secPausePwInput');
+        const err = () => ov.querySelector('#secPausePwErr');
+        const showErr = msg => { const e = err(); e.textContent = msg; e.classList.remove('hidden'); };
+        const close = v => {
+          if (!ov.isConnected) return;
+          document.removeEventListener('keydown', onKey, true);
+          const el = inp();
+          if (el) el.value = '';
+          ov.remove();
+          resolve(v);
+        };
+        const onKey = e => {
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); }
+          else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); ov.querySelector('#secPausePwOk').click(); }
+        };
+        ov.querySelector('#secPausePwCancel').addEventListener('click', () => close(null));
+        ov.addEventListener('mousedown', e => { if (e.target === ov) close(null); });
+        ov.querySelector('#secPausePwOk').addEventListener('click', async () => {
+          const el = inp();
+          const pw = el ? el.value : '';
+          if (el) el.value = '';
+          if (!String(pw).trim()) { showErr('請輸入暫停密碼'); if (el) el.focus(); return; }
+          const btn = ov.querySelector('#secPausePwOk');
+          btn.disabled = true;
+          try {
+            const r = await invApiPost({ action: 'setPause', password: authPassword, on: !!on, pause_password: pw });
+            if (r && r.status === 'success') {
+              close('ok');
+              secState.supported = true; secState.fetchedAt = Date.now();
+              secApply(r.data);
+              showInvToast(on ? '已暫停倉庫人員（直到解除）' : '✅ 已解除暫停', 'success');
+            } else if (r && (r.code === 'PAUSE_PW_WRONG' || r.code === 'PAUSE_PW_UNSET')) {
+              showErr(r.message || (r.code === 'PAUSE_PW_UNSET' ? '尚未設定暫停密碼，請在角色密碼加入 PAUSE_PASSWORD' : '暫停密碼錯誤'));
+              if (el) el.focus();
+            } else if (r && /未知的操作指令|無效的 action/.test(r.message || '')) {
+              close(null);
+              secState.supported = false; secRender();
+              showInvToast('❌ 後端還沒更新，暫時無法暫停或解除', 'error');
+            } else if (!handleAuthError(r)) {
+              showErr('❌ ' + ((r && r.message) || '設定失敗'));
+            }
+          } catch (e) {
+            console.error(e);
+            showErr('❌ 連線失敗，請檢查網路後再試一次');
+          } finally {
+            if (ov.isConnected) btn.disabled = false;
+          }
+        });
+        document.addEventListener('keydown', onKey, true);
+        document.body.appendChild(ov);
+        setTimeout(() => { const el = inp(); if (el) el.focus(); }, 30);
+      });
+    }
+    async function secSetPause(on) { await secPromptAndSetPause(on); } // 舊名稱還能用
+    async function secPromptAndSetPause(on) {
       if (authRole !== 'A' || !authPassword) return;
-      try {
-        const r = await invApiPost({ action: 'setPause', password: authPassword, on: !!on });
-        if (r && r.status === 'success') {
-          secState.supported = true; secState.fetchedAt = Date.now();
-          secApply(r.data);
-          showInvToast(on ? '🔒 已暫停倉庫人員（直到解除）' : '✅ 已解除暫停', 'success');
-        } else if (!handleAuthError(r)) showInvToast('❌ ' + ((r && r.message) || '設定失敗'), 'error');
-      } catch (e) {
-        console.error(e);
-        showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
-      }
+      await secAskPausePassword(!!on);
     }
     async function secTogglePause() {
-      if (secActive()) { await secSetPause(false); return; }
+      if (secActive()) { await secPromptAndSetPause(false); return; }
       if (!(await uiConfirm('確定要緊急暫停嗎？暫停後倉庫人員（B）都不能登入和使用，已經登入的也會被登出，直到你解除。管理員不受影響。', { okText: '暫停', danger: true }))) return;
-      await secSetPause(true);
+      await secPromptAndSetPause(true);
     }
     // 大約每分鐘：更新紅條剩幾分鐘；頁面看得到時順便跟後端確認一次
     setInterval(() => {
