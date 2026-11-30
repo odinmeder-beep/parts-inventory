@@ -62,6 +62,18 @@
       body.sb-collapsed #btnOpenAdd { padding-left: 0; padding-right: 0; }
       body.sb-collapsed #btnOpenAdd > * + * { margin-left: 0 !important; }
     }
+
+    /* v45：離線同步狀態列、待同步清單（平板直放也要看得清楚、按鈕好按） */
+    #syncBanner { word-break: break-word; }
+    #syncBanner button, #syncPanel button { min-height: 2.5rem; }
+    #syncStaleNote { word-break: break-word; }
+    #syncPanel { max-height: min(80vh, 36rem); }
+    #syncPanel .sync-item { font-size: 0.95rem; }
+    @media (min-width: 600px) and (max-width: 1199px) {
+      #syncBanner, #syncStaleNote { font-size: 1rem; }
+      #syncBanner button, #syncPanel button { min-height: 2.75rem; padding-left: 0.9rem; padding-right: 0.9rem; }
+    }
+
       /* 清單模式表格：斑馬紋、料號固定在左邊 */
     .rv-table .rv-even > td { background: #111827; }
     .rv-table .rv-odd > td { background: #0b1120; }
@@ -146,6 +158,16 @@
     <div id="secBanner" role="status" class="hidden sticky top-0 z-40 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 bg-red-900/90 border border-red-700 text-red-100 rounded-lg px-4 py-2.5 text-sm">
       <span id="secBannerText" class="font-semibold"></span>
       <button type="button" onclick="secPromptAndSetPause(false)" class="bg-red-600 hover:bg-red-500 text-gray-100 text-xs font-semibold px-3 py-1.5 rounded-md transition">解除</button>
+    </div>
+    <!-- v45：離線／待同步／同步失敗提示（平板直放也要看得清楚） -->
+    <div id="syncBanner" role="status" class="hidden sticky top-0 z-30 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm border"></div>
+    <div id="syncStaleNote" class="hidden -mt-2 mb-4 rounded-lg px-4 py-2.5 text-sm bg-amber-950/50 border border-amber-800 text-amber-200">這是斷線前的資料，非即時資料</div>
+    <div id="syncPanel" class="hidden mb-4 bg-gray-900 border border-gray-700 rounded-xl p-4 space-y-3 shadow-xl">
+      <div class="flex items-start justify-between gap-2">
+        <h2 class="text-base font-bold text-gray-100">待同步項目</h2>
+        <button type="button" onclick="syncClosePanel()" class="text-sm text-gray-300 bg-gray-800 hover:bg-gray-700 px-3 py-1.5 rounded-md border border-gray-700">關閉</button>
+      </div>
+      <div id="syncPanelList" class="space-y-2"></div>
     </div>
     <div id="viewSearch" class="max-w-3xl mx-auto space-y-6">
 
@@ -1253,8 +1275,17 @@
 
       try {
         const url = `${API_URL}?action=searchKeyword&keyword=${encodeURIComponent(keyword)}&type=${encodeURIComponent(type)}`;
-        const res = await fetch(url);
-        const result = await res.json();
+        const cacheKey = 'searchKeyword:' + type + ':' + keyword;
+        let result, stale = false;
+        try {
+          const res = await fetch(url);
+          result = await res.json();
+          if (result && result.status === 'success') { syncCachePut(cacheKey, result); syncMarkReadFresh(); }
+        } catch (netErr) {
+          const hit = syncCacheGet(cacheKey);
+          if (!hit) throw netErr;
+          result = hit.data; stale = true; syncMarkReadStale(hit.at);
+        }
 
         if (result.status === 'success' && result.data && result.data.length > 0) {
           renderResultList(result.data);
@@ -1288,8 +1319,17 @@
 
       try {
         const url = `${API_URL}?action=searchSpec&length=${encodeURIComponent(length)}&inner=${encodeURIComponent(inner)}&outer=${encodeURIComponent(outer)}`;
-        const res = await fetch(url);
-        const result = await res.json();
+        const cacheKey = 'searchSpec:' + length + '|' + inner + '|' + outer;
+        let result;
+        try {
+          const res = await fetch(url);
+          result = await res.json();
+          if (result && result.status === 'success') { syncCachePut(cacheKey, result); syncMarkReadFresh(); }
+        } catch (netErr) {
+          const hit = syncCacheGet(cacheKey);
+          if (!hit) throw netErr;
+          result = hit.data; syncMarkReadStale(hit.at);
+        }
 
         if (result.status === 'success' && result.data && result.data.length > 0) {
           renderResultList(result.data);
@@ -2409,6 +2449,7 @@
           const cb = loginCallback;
           closePasswordModal();
           showInvToast('✅ 已登入：' + ROLE_LABELS[result.role], 'success');
+          syncFlush(); // v45：同一身分的待同步項目現在可以補送
           if (cb) cb();
           else uiRestoreState(); // 重新登入：依新身分還原上次的畫面
         } else {
@@ -2434,6 +2475,7 @@
         if (result.status === 'success' && (result.role === 'A' || result.role === 'B')) {
           if (result.role !== authRole) { saveAuth(result.role, authPassword); applyRoleUI(); }
           secAfterLogin(result); // v43
+          syncFlush(); // v45：頁面打開、身分還有效時補送
         } else if (result.code === 'UNAUTHORIZED') {
           clearAuth(); applyRoleUI();
           showInvToast('登入已失效，目前為現場人員（僅查詢）', 'warn');
@@ -3035,6 +3077,322 @@
       return out;
     }
 
+    // ---------- v45：網路不穩時先記住，連上後自動補送 ----------
+    const SYNC_QUEUE_KEY = 'parts_sync_queue_v1';
+    const SYNC_CACHE_KEY = 'parts_read_cache_v1';
+    const SYNC_MAX_QUEUE = 200;
+    const SYNC_RETRY_MS = 30000;
+    const SYNC_DONE_HIDE_MS = 4000;
+    let syncQueue = [];
+    let syncFlushing = false;
+    let syncTimer = 0;
+    let syncDoneAt = 0;
+    let syncPanelOpen = false;
+    let syncReadStale = false;
+
+    function syncNowOnline() {
+      try { if (typeof navigator !== 'undefined' && navigator.onLine === false) return false; } catch (e) {}
+      return true;
+    }
+    function syncIsNetErr(err) {
+      if (!syncNowOnline()) return true;
+      if (!err) return false;
+      const n = err.name || '';
+      const m = String(err.message || err);
+      return n === 'TypeError' || /Failed to fetch|NetworkError|Load failed|network/i.test(m);
+    }
+    function syncLoadQueue() {
+      try {
+        const raw = localStorage.getItem(SYNC_QUEUE_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        syncQueue = Array.isArray(arr) ? arr.filter(x => x && x.id && x.kind && x.payload) : [];
+      } catch (e) { syncQueue = []; }
+    }
+    function syncSaveQueue() {
+      try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) {}
+    }
+    function syncStripSecrets(payload) {
+      const out = {};
+      Object.keys(payload || {}).forEach(k => {
+        if (k === 'password' || k === 'pause_password') return;
+        out[k] = payload[k];
+      });
+      return out;
+    }
+    function syncCounts() {
+      let pending = 0, failed = 0, syncing = 0;
+      syncQueue.forEach(it => {
+        if (it.status === 'failed') failed++;
+        else if (it.status === 'syncing') syncing++;
+        else pending++;
+      });
+      return { pending, failed, syncing, total: syncQueue.length };
+    }
+    function syncFmtTime(ms) {
+      const d = new Date(ms || Date.now());
+      const p = n => (n < 10 ? '0' : '') + n;
+      return p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    function syncRenderBanner() {
+      const el = document.getElementById('syncBanner');
+      if (!el) return;
+      const c = syncCounts();
+      const online = syncNowOnline();
+      let html = '', cls = 'hidden';
+      if (c.failed) {
+        cls = 'sticky top-0 z-30 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm border bg-red-950/70 border-red-800 text-red-100';
+        html = `<span class="font-semibold">同步失敗 ${c.failed} 筆${c.pending || c.syncing ? `，還有 ${c.pending + c.syncing} 筆待同步` : ''}</span><button type="button" onclick="syncOpenPanel()" class="bg-red-700 hover:bg-red-600 text-gray-100 text-sm font-semibold px-3 rounded-md transition">查看</button>`;
+      } else if (c.pending || c.syncing) {
+        const n = c.pending + c.syncing;
+        if (!online) {
+          cls = 'sticky top-0 z-30 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm border bg-amber-950/70 border-amber-800 text-amber-100';
+          html = `<span class="font-semibold">離線中，待同步 ${n} 筆</span><button type="button" onclick="syncOpenPanel()" class="bg-amber-800 hover:bg-amber-700 text-gray-100 text-sm font-semibold px-3 rounded-md transition">查看</button>`;
+        } else if (syncFlushing || c.syncing) {
+          cls = 'sticky top-0 z-30 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm border bg-blue-950/70 border-blue-800 text-blue-100';
+          html = `<span class="font-semibold">同步中…還有 ${n} 筆</span><button type="button" onclick="syncOpenPanel()" class="bg-blue-800 hover:bg-blue-700 text-gray-100 text-sm font-semibold px-3 rounded-md transition">查看</button>`;
+        } else {
+          cls = 'sticky top-0 z-30 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm border bg-blue-950/70 border-blue-800 text-blue-100';
+          html = `<span class="font-semibold">待同步 ${n} 筆</span><button type="button" onclick="syncOpenPanel()" class="bg-blue-800 hover:bg-blue-700 text-gray-100 text-sm font-semibold px-3 rounded-md transition">查看</button>`;
+        }
+      } else if (syncDoneAt && Date.now() - syncDoneAt < SYNC_DONE_HIDE_MS) {
+        cls = 'sticky top-0 z-30 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm border bg-emerald-950/70 border-emerald-800 text-emerald-100';
+        html = `<span class="font-semibold">同步完成</span>`;
+      }
+      el.className = cls;
+      el.innerHTML = html;
+      if (syncPanelOpen) syncRenderPanel();
+    }
+    function syncMarkReadStale(at) {
+      syncReadStale = true;
+      const el = document.getElementById('syncStaleNote');
+      if (!el) return;
+      el.textContent = '這是斷線前的資料' + (at ? '（' + syncFmtTime(at) + '），非即時資料' : '，非即時資料');
+      el.classList.remove('hidden');
+    }
+    function syncMarkReadFresh() {
+      syncReadStale = false;
+      const el = document.getElementById('syncStaleNote');
+      if (el) el.classList.add('hidden');
+    }
+    function syncCachePut(key, data) {
+      if (!key || !data) return;
+      try {
+        const all = JSON.parse(localStorage.getItem(SYNC_CACHE_KEY) || '{}') || {};
+        all[key] = { at: Date.now(), data: data };
+        const keys = Object.keys(all);
+        if (keys.length > 40) {
+          keys.sort((a, b) => (all[a].at || 0) - (all[b].at || 0));
+          keys.slice(0, keys.length - 40).forEach(k => { delete all[k]; });
+        }
+        localStorage.setItem(SYNC_CACHE_KEY, JSON.stringify(all));
+      } catch (e) {}
+    }
+    function syncCacheGet(key) {
+      try {
+        const all = JSON.parse(localStorage.getItem(SYNC_CACHE_KEY) || '{}') || {};
+        const hit = all[key];
+        if (hit && hit.data) return hit;
+      } catch (e) {}
+      return null;
+    }
+    function syncEnqueue(kind, payload, label, extra) {
+      const id = String((payload && payload.request_id) || invNewId());
+      const item = {
+        id: id,
+        kind: kind,
+        role: authRole,
+        created_at: Date.now(),
+        status: 'pending',
+        fail_reason: '',
+        fail_code: '',
+        fail_data: null,
+        label: label || kind,
+        payload: syncStripSecrets(Object.assign({}, payload, { request_id: id }))
+      };
+      if (extra) Object.keys(extra).forEach(k => { item[k] = extra[k]; });
+      const i = syncQueue.findIndex(x => x.id === id);
+      if (i >= 0) syncQueue[i] = item;
+      else {
+        if (syncQueue.length >= SYNC_MAX_QUEUE) syncQueue = syncQueue.slice(syncQueue.length - SYNC_MAX_QUEUE + 1);
+        syncQueue.push(item);
+      }
+      syncSaveQueue();
+      syncRenderBanner();
+      return item;
+    }
+    function syncRemove(id) {
+      syncQueue = syncQueue.filter(x => x.id !== id);
+      syncSaveQueue();
+      syncRenderBanner();
+    }
+    function syncOpenPanel() {
+      syncPanelOpen = true;
+      const box = document.getElementById('syncPanel');
+      if (box) box.classList.remove('hidden');
+      syncRenderPanel();
+    }
+    function syncClosePanel() {
+      syncPanelOpen = false;
+      const box = document.getElementById('syncPanel');
+      if (box) box.classList.add('hidden');
+    }
+    function syncRenderPanel() {
+      const list = document.getElementById('syncPanelList');
+      if (!list) return;
+      if (!syncQueue.length) {
+        list.innerHTML = '<p class="text-sm text-gray-400">目前沒有待同步的項目。</p>';
+        return;
+      }
+      list.innerHTML = '';
+      syncQueue.slice().reverse().forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'sync-item rounded-lg border px-3 py-3 space-y-2 ' + (it.status === 'failed' ? 'border-red-800 bg-red-950/30' : 'border-gray-800 bg-gray-950');
+        const st = it.status === 'failed' ? '同步失敗' : it.status === 'syncing' ? '同步中' : (syncNowOnline() ? '待同步' : '離線已記住');
+        const reason = it.fail_reason ? `<p class="text-sm text-red-300">${invEsc(it.fail_reason)}</p>` : '';
+        const needQty = it.kind === 'addMovement' && it.status === 'failed' && (it.fail_code === 'INSUFFICIENT' || it.fail_code === 'STOCK_CHANGED');
+        const stockTip = it.fail_data && it.fail_data.stock !== undefined && it.fail_data.stock !== null
+          ? `<p class="text-xs text-gray-400">目前庫存：${invEsc(it.fail_data.stock)}</p>` : '';
+        row.innerHTML = `
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-semibold text-gray-100">${invEsc(it.label || it.kind)}</p>
+              <p class="text-xs text-gray-500">${invEsc(st)}　${invEsc(syncFmtTime(it.created_at))}${it.role ? '　身分 ' + invEsc(it.role) : ''}</p>
+              ${reason}${stockTip}
+            </div>
+          </div>
+          ${needQty ? `<div><label class="block text-xs text-gray-400 mb-1">數量</label><input type="text" inputmode="numeric" data-sync-qty class="w-full bg-gray-900 border border-gray-700 text-gray-100 rounded-lg px-3 py-2" value="${invEsc(it.payload && it.payload.qty != null ? it.payload.qty : '')}"></div>` : ''}
+          <div class="flex flex-wrap gap-2">
+            ${it.status === 'failed' ? `<button type="button" data-act="retry" class="bg-blue-600 hover:bg-blue-500 text-gray-100 text-sm font-semibold px-3 rounded-md">再送</button>` : ''}
+            ${it.status === 'failed' && it.fail_code === 'DUPLICATE' && it.kind === 'saveWorkOrder' ? `<button type="button" data-act="dup" class="bg-amber-700 hover:bg-amber-600 text-gray-100 text-sm font-semibold px-3 rounded-md">再存一張</button>` : ''}
+            <button type="button" data-act="cancel" class="bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold px-3 rounded-md border border-gray-700">取消</button>
+          </div>`;
+        const qtyEl = row.querySelector('[data-sync-qty]');
+        row.querySelector('[data-act="cancel"]').addEventListener('click', () => {
+          if (String(woSavedId || '') === 'queued:' + it.id) { woSavedId = ''; woUpdateSaveBtn(); }
+          syncRemove(it.id);
+        });
+        const retryBtn = row.querySelector('[data-act="retry"]');
+        if (retryBtn) retryBtn.addEventListener('click', () => {
+          if (qtyEl) {
+            const q = parseInt(String(qtyEl.value || '').trim(), 10);
+            if (!isFinite(q) || q < 0 || (it.payload.type !== '盤點調整' && q === 0)) { showInvToast('請輸入正確的數量', 'warn'); return; }
+            it.payload.qty = q;
+            if (it.fail_data && it.fail_data.stock !== undefined) it.payload.expected_stock = it.fail_data.stock;
+          }
+          it.status = 'pending';
+          it.fail_reason = '';
+          it.fail_code = '';
+          syncSaveQueue();
+          syncRenderBanner();
+          syncFlush();
+        });
+        const dupBtn = row.querySelector('[data-act="dup"]');
+        if (dupBtn) dupBtn.addEventListener('click', () => {
+          it.payload.allow_duplicate = true;
+          if (it.payload.request_id && !String(it.payload.request_id).endsWith('-dup')) {
+            it.id = String(it.payload.request_id) + '-dup';
+            it.payload.request_id = it.id;
+          }
+          it.status = 'pending';
+          it.fail_reason = '';
+          it.fail_code = '';
+          syncSaveQueue();
+          syncRenderBanner();
+          syncFlush();
+        });
+        list.appendChild(row);
+      });
+    }
+    function syncCanSend(it) {
+      if (!it || it.status === 'failed') return false;
+      if (authRole !== 'A' && authRole !== 'B') return false;
+      if (!authPassword) return false;
+      if (it.role && it.role !== authRole) return false; // 登出後佇列還在，只送給同一身分
+      return true;
+    }
+    async function syncFlush() {
+      if (syncFlushing) return;
+      if (!syncNowOnline()) { syncRenderBanner(); return; }
+      const next = syncQueue.find(syncCanSend);
+      if (!next) { syncRenderBanner(); return; }
+      syncFlushing = true;
+      next.status = 'syncing';
+      syncSaveQueue();
+      syncRenderBanner();
+      try {
+        const payload = Object.assign({}, next.payload, { password: authPassword, request_id: next.id });
+        const r = await invApiPost(payload);
+        if (r && r.status === 'success') {
+          if (String(woSavedId || '') === 'queued:' + next.id) { woSavedId = (r.data && r.data.order_id) || 'saved'; woUpdateSaveBtn(); }
+          syncRemove(next.id);
+          syncDoneAt = Date.now();
+          setTimeout(syncRenderBanner, SYNC_DONE_HIDE_MS + 50);
+        } else if (r && (r.code === 'INSUFFICIENT' || r.code === 'STOCK_CHANGED' || r.code === 'DUPLICATE' || r.code === 'NOT_FOUND')) {
+          next.status = 'failed';
+          next.fail_code = r.code || '';
+          next.fail_reason = r.message || '同步失敗';
+          next.fail_data = r.data || null;
+          syncSaveQueue();
+          syncPanelOpen = true;
+          const box = document.getElementById('syncPanel');
+          if (box) box.classList.remove('hidden');
+        } else if (r && (r.code === 'UNAUTHORIZED' || r.code === 'PAUSED' || r.code === 'FORBIDDEN')) {
+          next.status = 'pending';
+          next.fail_reason = '';
+          syncSaveQueue();
+          syncFlushing = false;
+          syncRenderBanner();
+          handleAuthError(r);
+          return;
+        } else {
+          next.status = 'failed';
+          next.fail_code = (r && r.code) || '';
+          next.fail_reason = (r && r.message) || '同步失敗';
+          syncSaveQueue();
+        }
+      } catch (err) {
+        next.status = 'pending';
+        syncSaveQueue();
+      }
+      syncFlushing = false;
+      syncRenderBanner();
+      if (syncQueue.some(syncCanSend) && syncNowOnline()) setTimeout(syncFlush, 200);
+    }
+    async function syncSendOrQueue(kind, payload, label, extra) {
+      const id = String((payload && payload.request_id) || invNewId());
+      payload = Object.assign({}, payload, { request_id: id });
+      if (!syncNowOnline()) {
+        syncEnqueue(kind, payload, label, extra);
+        return { queued: true, request_id: id };
+      }
+      try {
+        const r = await invApiPost(payload);
+        return r;
+      } catch (err) {
+        if (!syncIsNetErr(err)) throw err;
+        syncEnqueue(kind, payload, label, extra);
+        return { queued: true, request_id: id };
+      }
+    }
+    function syncInit() {
+      syncLoadQueue();
+      syncRenderBanner();
+      window.addEventListener('online', () => { syncRenderBanner(); syncFlush(); });
+      window.addEventListener('offline', () => syncRenderBanner());
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFlush(); });
+      if (syncTimer) clearInterval(syncTimer);
+      syncTimer = setInterval(() => { if (syncCounts().pending) syncFlush(); }, SYNC_RETRY_MS);
+      if (syncQueue.length) setTimeout(syncFlush, 800);
+    }
+    function syncRegisterSw() {
+      try {
+        if (!('serviceWorker' in navigator)) return;
+        if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+        navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+      } catch (e) {}
+    }
+
+
     // ---------- v43：登入安全（裝置代號、緊急暫停） ----------
     // 裝置代號：這台裝置第一次打開時產生的亂碼（只用來分辨是哪一台在登入，不含任何個人資料）
     const SEC_DEVICE_KEY = 'device_id';
@@ -3299,7 +3657,16 @@
       document.getElementById('invScanLoading').classList.remove('hidden');
       invCurrentPart = null;
       try {
-        const result = await invApiGet({ action: 'getStock', part_no: partNo, limit: 5 });
+        const cacheKey = 'getStock:' + String(partNo).trim().toUpperCase();
+        let result;
+        try {
+          result = await invApiGet({ action: 'getStock', part_no: partNo, limit: 5 });
+          if (result && result.status === 'success') { syncCachePut(cacheKey, result); syncMarkReadFresh(); }
+        } catch (netErr) {
+          const hit = syncCacheGet(cacheKey);
+          if (!hit) throw netErr;
+          result = hit.data; syncMarkReadStale(hit.at);
+        }
         document.getElementById('invScanLoading').classList.add('hidden');
         if (result.status === 'success' && result.data && result.data.part) {
           invCurrentPart = result.data;
@@ -3490,8 +3857,14 @@
       };
 
       try {
-        const result = await invApiPost(payload);
-        if (result.status === 'success') {
+        const result = await syncSendOrQueue('addMovement', payload, `${invType} ${partNo} × ${f.qty}`);
+        if (result && result.queued) {
+          invLastSubmitted = { key, time: Date.now() };
+          closeInvConfirm();
+          showInvToast('已記住，連上後會自動補送：' + invType + ' ' + partNo, 'info');
+          addInvSessionLog(partNo, invCurrentPart.part.name, invType, (invType === '出貨' ? -f.qty : f.qty), '待同步', false);
+          resetInvMoveCard();
+        } else if (result.status === 'success') {
           invLastSubmitted = { key, time: Date.now() };
           closeInvConfirm();
           const d = result.data || {};
@@ -4943,8 +5316,9 @@
       btn.disabled = !has || woDirty || !!woSavedId || woSaving;
       btn.classList.toggle('opacity-50', btn.disabled);
       btn.classList.toggle('cursor-not-allowed', btn.disabled);
-      btn.textContent = woSaving ? '處理中…' : woSavedId ? '已儲存' : woEditing ? '儲存變更' : '儲存';
-      btn.title = !has ? '請先產生工作單' : woDirty ? '輸入改過了，請先重新產生工作單' : woSavedId ? '這張已經存進紀錄' : '存到工作單紀錄（不扣庫存）';
+      const queued = String(woSavedId || '').indexOf('queued:') === 0;
+      btn.textContent = woSaving ? '處理中…' : queued ? '待同步' : woSavedId ? '已儲存' : woEditing ? '儲存變更' : '儲存';
+      btn.title = !has ? '請先產生工作單' : woDirty ? '輸入改過了，請先重新產生工作單' : queued ? '已記住，連上後會自動補送' : woSavedId ? '這張已經存進紀錄' : '存到工作單紀錄（不扣庫存）';
     }
 
     async function saveWorkOrderLog(allowDup) {
@@ -4980,8 +5354,13 @@
           request_id: woReqId + (allowDup ? '-dup' : ''), allow_duplicate: !!allowDup
         };
         if (edit) body.order_id = edit.order_id;
-        const r = await invApiPost(body);
-        if (r.status === 'success') {
+        const r = edit ? await invApiPost(body) : await syncSendOrQueue('saveWorkOrder', body, `工作單「${name}」${date}`);
+        if (r && r.queued) {
+          addOrderName(name);
+          woSavedId = 'queued:' + r.request_id;
+          woDraftClear();
+          showInvToast('已記住，連上後會自動補送：工作單「' + name + '」', 'info');
+        } else if (r.status === 'success') {
           addOrderName(name);
           woSavedId = (r.data && r.data.order_id) || 'saved';
           woDraftClear(); // v42：存好了，草稿不用留
@@ -5055,7 +5434,13 @@
       if (btn) { btn.disabled = true; btn.classList.add('opacity-60'); }
       try {
         const r = await invApiPost(Object.assign({ password: authPassword }, payload));
-        if (r.status === 'success') return r;
+        if (r.status === 'success') {
+          if (payload && payload.action === 'getWorkOrders') {
+            syncCachePut('getWorkOrders:' + [payload.from, payload.to, payload.order_name, payload.size, payload.drawing].join('|'), r);
+            syncMarkReadFresh();
+          }
+          return r;
+        }
         if (!handleAuthError(r)) {
           const old = /未知的操作指令|無效的 action/.test(r.message || '');
           showInvToast(old ? '❌ 後端還沒更新工作單紀錄功能，請稍後再試' : '❌ ' + (r.message || '查詢失敗'), 'error');
@@ -5063,6 +5448,10 @@
         return null;
       } catch (err) {
         console.error(err);
+        if (payload && payload.action === 'getWorkOrders') {
+          const hit = syncCacheGet('getWorkOrders:' + [payload.from, payload.to, payload.order_name, payload.size, payload.drawing].join('|'));
+          if (hit && hit.data) { syncMarkReadStale(hit.at); return hit.data; }
+        }
         showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
         return null;
       } finally {
@@ -6286,9 +6675,13 @@
           if (!yes || !ov.isConnected) return;
         }
         try {
-          const r = await withBusy(saveBtn, () => invApiPost({ action: 'addReturnDate', password: authPassword, part_no: part.part_no, return_date: date, notes, request_id: reqId }));
+          const r = await withBusy(saveBtn, () => syncSendOrQueue('addReturnDate', { action: 'addReturnDate', password: authPassword, part_no: part.part_no, return_date: date, notes, request_id: reqId }, `回廠日期 ${part.part_no} ${date}`));
           if (!r) return;
-          if (r.status === 'success') {
+          if (r.queued) {
+            close();
+            uiToast('已記住，連上後會自動補送：回廠日期 ' + date, 'info');
+            await rdRefreshPartDates(part.part_no, { date, notes });
+          } else if (r.status === 'success') {
             close();
             uiToast('✅ ' + (r.message || '已新增回廠日期'), 'success');
             await rdRefreshPartDates(part.part_no, { date, notes });
@@ -6367,7 +6760,17 @@
       rdBusy = true;
       box.innerHTML = wlLoadingHTML('正在讀取回廠日期…');
       try {
-        const r = await invApiGet({ action: 'getReturnDates', keyword: document.getElementById('rdQKeyword').value.trim(), from, to });
+        const kw = document.getElementById('rdQKeyword').value.trim();
+        const cacheKey = 'getReturnDates:' + kw + '|' + from + '|' + to;
+        let r;
+        try {
+          r = await invApiGet({ action: 'getReturnDates', keyword: kw, from, to });
+          if (r && r.status === 'success') { syncCachePut(cacheKey, r); syncMarkReadFresh(); }
+        } catch (netErr) {
+          const hit = syncCacheGet(cacheKey);
+          if (!hit) throw netErr;
+          r = hit.data; syncMarkReadStale(hit.at);
+        }
         if (r.status === 'success') {
           rdLastList = { data: Array.isArray(r.data) ? r.data : [], total: Number(r.total) || 0 };
           renderReturnDates(rdLastList.data, rdLastList.total);
@@ -6436,6 +6839,8 @@
     uiRestoreState();   // 還原上次的畫面（依目前身分）
     uiBindEnterKeys();
     revalidateAuth();
+    syncInit();          // v45：待同步佇列、連上後自動補送
+    syncRegisterSw();    // v45：沒網路時也能打開先前載入過的頁面
   </script>
 </body>
 </html>
