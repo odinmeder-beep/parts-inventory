@@ -476,18 +476,7 @@
 
       <!-- 🌟 子頁 2：庫存異動查詢 -->
       <!-- 🌟 子頁：今日庫存異動（只讀） -->
-      <div id="invBoxToday" class="hidden space-y-4">
-        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-3 shadow-xl">
-          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 class="text-lg font-bold text-gray-100">今日庫存異動</h2>
-              <p id="invTodayDate" class="text-sm text-gray-400 mt-0.5">台北時間今天</p>
-            </div>
-            <button type="button" id="invTodayRefresh" onclick="loadTodayMovements()"
-                    class="bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold px-4 py-2.5 rounded-lg transition shadow-md shadow-blue-600/30">重新整理</button>
-          </div>
-          <div id="invTodayTotals" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm"></div>
-        </div>
+      <div id="invBoxToday" class="hidden space-y-2">
         <div id="invTodayResult" class="space-y-2"></div>
       </div>
 
@@ -3511,6 +3500,7 @@
       }
       syncFlushing = false;
       syncRenderBanner();
+      if (typeof invTodayMaybeReload === 'function') invTodayMaybeReload(); // v47：同步完成後自動更新今日異動清單
       if (syncQueue.some(syncCanSend) && syncNowOnline()) setTimeout(syncFlush, 200);
     }
     async function syncSendOrQueue(kind, payload, label, extra) {
@@ -4128,19 +4118,6 @@
         };
       });
     }
-    function invTodayTotalsHtml(rows, pendingN) {
-      const t = { in_count:0, in_qty:0, out_count:0, out_qty:0, ret_count:0, ret_qty:0, adj_count:0, adj_qty:0 };
-      rows.forEach(m => {
-        const q = Math.abs(Number(m.qty) || 0);
-        if (m.type === '進貨') { t.in_count++; t.in_qty += q; }
-        else if (m.type === '出貨') { t.out_count++; t.out_qty += q; }
-        else if (m.type === '退貨') { t.ret_count++; t.ret_qty += q; }
-        else if (m.type === '盤點調整') { t.adj_count++; t.adj_qty += q; }
-      });
-      const cell = (label, count, qty) => `<div class="bg-gray-950 border border-gray-800 rounded-lg px-3 py-2"><p class="text-gray-400">${label}</p><p class="font-mono font-bold text-gray-100 text-lg">${count} 筆／${qty}</p></div>`;
-      const note = pendingN ? `<p class="col-span-2 sm:col-span-4 text-xs text-amber-300">含待同步 ${pendingN} 筆（尚未寫入試算表）</p>` : '';
-      return cell('進貨', t.in_count, t.in_qty) + cell('出貨', t.out_count, t.out_qty) + cell('退貨', t.ret_count, t.ret_qty) + cell('盤點', t.adj_count, t.adj_qty) + note;
-    }
     function invTodayRowHtml(m) {
       const pending = !!m.pending;
       const delta = m.delta === null || m.delta === undefined || m.delta === '' ? null : Number(m.delta);
@@ -4164,13 +4141,17 @@
           <p class="text-xs text-gray-500">${invEsc(invRoleLabel(m.role))}${m.handler ? ' ／ ' + invEsc(m.handler) : ''}${m.note ? ' ／ ' + invEsc(m.note) : ''}</p>
         </div>`;
     }
+    function invTodayTabOpen() {
+      const box = document.getElementById('invBoxToday');
+      return !!(box && !box.classList.contains('hidden') && !document.getElementById('viewInventory').classList.contains('hidden'));
+    }
+    function invTodayMaybeReload() {
+      if (invTodayTabOpen() && typeof loadTodayMovements === 'function') loadTodayMovements();
+    }
     async function loadTodayMovements() {
-      const dateEl = document.getElementById('invTodayDate');
-      const totEl = document.getElementById('invTodayTotals');
       const box = document.getElementById('invTodayResult');
       if (!box) return;
       const today = invTaipeiTodayKey();
-      if (dateEl) dateEl.textContent = '台北時間 ' + today;
       box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>讀取中…</p></div>`;
       let serverList = [];
       let stale = false;
@@ -4178,16 +4159,13 @@
         const result = await invApiPost({ action: 'getTodayMovements', password: authPassword });
         if (handleAuthError(result)) {
           box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 請先登入</div>`;
-          if (totEl) totEl.innerHTML = '';
           return;
         }
         if (result.status !== 'success') {
           box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ ${invEsc(result.message || '讀取失敗')}</div>`;
-          if (totEl) totEl.innerHTML = '';
           return;
         }
         const d = result.data || {};
-        if (d.date) { if (dateEl) dateEl.textContent = '台北時間 ' + d.date; }
         serverList = Array.isArray(d.movements) ? d.movements.slice() : [];
         if (typeof syncCachePut === 'function') syncCachePut('getTodayMovements', result);
         if (typeof syncMarkReadFresh === 'function') syncMarkReadFresh();
@@ -4204,9 +4182,8 @@
       const pending = invTodayPendingRows(today);
       const rows = pending.concat(serverList);
       rows.sort((a, b) => String(b.time).localeCompare(String(a.time)));
-      if (totEl) totEl.innerHTML = invTodayTotalsHtml(rows, pending.length);
       if (!rows.length) {
-        box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">今天還沒有庫存異動${pending.length ? '' : ''}</div>`;
+        box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">今天還沒有庫存異動</div>`;
         return;
       }
       const staleNote = stale ? '<p class="text-xs text-amber-300 mb-2">非即時資料</p>' : '';
