@@ -6,8 +6,8 @@
   <title>配件庫存與尺寸查詢系統</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- 進銷存：相機掃描 QR 碼 -->
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- 進銷存：相機掃描 QR 碼。v46 先隱藏；把下面改成 true 就會重新載入掃碼元件並顯示按鈕。 -->
+  <script>window.INV_QR_SCAN_ENABLED = false;</script>
   <style>
     /* 自訂深色模式滾動條 */
     ::-webkit-scrollbar { width: 6px; }
@@ -82,8 +82,19 @@
     .rv-table th.rv-sticky { z-index: 2; }
     .rv-table .rv-name { min-width: 8rem; max-width: 14rem; }
     .rv-table .rv-notes { min-width: 10rem; max-width: 20rem; }
-    .rv-table .rv-idx { width: 3rem; }
-    @media (max-width: 767px) { .rv-table .rv-idx { display: none; } }
+    .rv-table .rv-idx { width: 3.5rem; text-align: center; }
+    /* v46：序號改成可點（到出入庫），手機和平板都顯示、好按 */
+    .qj-idx {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 2.5rem; min-height: 2.5rem; padding: 0 0.35rem;
+      border-radius: 0.5rem; font-weight: 700;
+      color: #93c5fd; background: transparent;
+      text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 4px;
+    }
+    .qj-idx:hover, .qj-idx:focus { color: #bfdbfe; background: #1e3a8a66; outline: none; }
+    @media (min-width: 600px) and (max-width: 1199px) {
+      .qj-idx { min-width: 2.75rem; min-height: 2.75rem; font-size: 1rem; }
+    }
     /* 工作單「各圖號明細」卡片模式：左邊圖號，右邊 F上/R上、F下/R下 兩列，每格「位置｜尺寸｜pcs」 */
     .wc-grid { display: grid; grid-template-columns: minmax(8rem, 9.5rem) repeat(2, 2.75rem minmax(0, 1fr) 4.5rem); }
     @media (max-width: 639px) { .wc-grid { grid-template-columns: repeat(2, 2rem minmax(0, 1fr) 3rem); } .wc-grid .wc-id { grid-column: 1 / -1; grid-row: auto !important; } }
@@ -315,9 +326,14 @@
 
       <!-- 頁面標題與三個子頁籤 -->
       <div class="border-b border-gray-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <h1 class="text-2xl font-bold text-gray-100">出入庫管理</h1>
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="text-2xl font-bold text-gray-100">出入庫管理</h1>
+          <button type="button" id="qjBackBtn" onclick="queryJumpReturn()"
+                  class="hidden text-sm font-semibold text-blue-300 hover:text-blue-200 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg px-3 py-2 transition">← 返回查詢</button>
+        </div>
         <div class="flex bg-gray-900 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1">
           <button id="invTabBtnScan" onclick="switchInvTab('scan')" class="px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition">出入庫</button>
+          <button id="invTabBtnToday" onclick="switchInvTab('today')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">今日異動</button>
           <button id="invTabBtnLookup" onclick="switchInvTab('lookup')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">庫存異動查詢</button>
           <button id="invTabBtnLow" onclick="switchInvTab('low')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">低庫存清單</button>
           <button id="invTabBtnRd" onclick="switchInvTab('rd')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">回廠日期</button>
@@ -327,13 +343,13 @@
       <!-- 🌟 子頁 1：出入庫 -->
       <div id="invBoxScan" class="space-y-4">
 
-        <!-- 掃描器卡片 -->
+        <!-- 掃描器卡片（v46：QR 掃描先隱藏，手動輸入料號仍可使用） -->
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="flex items-center justify-end">
             <span id="invScanStatus" class="hidden"></span>
           </div>
           <div id="invReader" class="hidden w-full overflow-hidden rounded-lg border border-gray-700 bg-black"></div>
-          <div class="flex flex-col sm:flex-row gap-2">
+          <div id="invQrBtnRow" class="hidden flex flex-col sm:flex-row gap-2">
             <button id="invBtnStartScan" onclick="startInvScanner()" class="flex-1 bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold py-3 rounded-lg transition shadow-lg shadow-blue-600/30">
               掃描 QR CODE
             </button>
@@ -342,9 +358,9 @@
             </button>
           </div>
 
-          <!-- 手動輸入料號（掃不到時使用） -->
-          <div class="pt-2 border-t border-gray-800">
-            <label class="block text-sm font-medium text-gray-400 mb-1 mt-3">或手動輸入料號</label>
+          <!-- 手動輸入料號 -->
+          <div id="invManualWrap">
+            <label id="invManualPartNoLabel" class="block text-sm font-medium text-gray-400 mb-1">手動輸入料號</label>
             <div class="flex gap-2">
               <input type="text" id="invManualPartNo" placeholder="例: SA07-2211" autocapitalize="characters"
                      onkeydown="if(event.key === 'Enter'){ event.preventDefault(); invManualLookup(); }"
@@ -459,6 +475,22 @@
       </div>
 
       <!-- 🌟 子頁 2：庫存異動查詢 -->
+      <!-- 🌟 子頁：今日庫存異動（只讀） -->
+      <div id="invBoxToday" class="hidden space-y-4">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-3 shadow-xl">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-bold text-gray-100">今日庫存異動</h2>
+              <p id="invTodayDate" class="text-sm text-gray-400 mt-0.5">台北時間今天</p>
+            </div>
+            <button type="button" id="invTodayRefresh" onclick="loadTodayMovements()"
+                    class="bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold px-4 py-2.5 rounded-lg transition shadow-md shadow-blue-600/30">重新整理</button>
+          </div>
+          <div id="invTodayTotals" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm"></div>
+        </div>
+        <div id="invTodayResult" class="space-y-2"></div>
+      </div>
+
       <div id="invBoxLookup" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div>
@@ -1187,7 +1219,7 @@
         if (['search', 'inventory', 'workorder'].includes(o.view)) switchView(o.view);
         const cur = ['search', 'inventory', 'workorder'].find(k => !document.getElementById({ search: 'viewSearch', inventory: 'viewInventory', workorder: 'viewWorkOrder' }[k]).classList.contains('hidden'));
         if (cur === 'workorder' && ['form', 'log', 'stats', 'analysis'].includes(o.woTab)) switchWoTab(o.woTab);
-        if (cur === 'inventory' && ['scan', 'lookup', 'low', 'rd'].includes(o.invTab)) switchInvTab(o.invTab);
+        if (cur === 'inventory' && ['scan', 'today', 'lookup', 'low', 'rd'].includes(o.invTab)) switchInvTab(o.invTab);
       } catch (e) { console.error(e); }
       uiRestoring = false;
     }
@@ -1674,14 +1706,121 @@
       try { localStorage.setItem('resultView', v); } catch (e) {}
     }
 
+
+    // ---------- v46：查詢結果點序號 → 出入庫，存完或按返回再回到原本的查詢 ----------
+    let qjState = null;
+    let qjEntering = false;
+
+    function queryJumpCurrentTab() {
+      if (!document.getElementById('searchBoxAdv').classList.contains('hidden')) return 'adv';
+      if (!document.getElementById('searchBoxName').classList.contains('hidden')) return 'name';
+      if (!document.getElementById('searchBoxSpec').classList.contains('hidden')) return 'spec';
+      return 'partNo';
+    }
+    function queryJumpRenderBtn() {
+      const btn = document.getElementById('qjBackBtn');
+      if (btn) btn.classList.toggle('hidden', !qjState);
+    }
+    function queryJumpClear() {
+      qjState = null;
+      queryJumpRenderBtn();
+    }
+    function queryJumpSnapshot(partNo) {
+      const main = document.querySelector('main');
+      const wrap = document.querySelector('#resultContainer .overflow-x-auto');
+      return {
+        partNo: String(partNo || '').trim(),
+        tab: queryJumpCurrentTab(),
+        scrollMain: main ? main.scrollTop : 0,
+        tableScrollX: wrap ? wrap.scrollLeft : 0
+      };
+    }
+    function queryJumpRestoreScroll(st) {
+      const apply = () => {
+        const main = document.querySelector('main');
+        if (main && st && st.scrollMain != null) main.scrollTop = st.scrollMain;
+        const wrap = document.querySelector('#resultContainer .overflow-x-auto');
+        if (wrap && st && st.tableScrollX != null) wrap.scrollLeft = st.tableScrollX;
+      };
+      requestAnimationFrame(() => requestAnimationFrame(apply));
+    }
+    function queryJumpApplyStock(partNo, stock) {
+      if (stock === undefined || stock === null || !partNo) return;
+      const key = String(partNo).trim().toUpperCase();
+      (lastResultList || []).forEach(it => {
+        if (it && String(it.part_no || '').trim().toUpperCase() === key) it.stock = stock;
+      });
+    }
+    async function queryJumpRefreshStock(partNo, knownStock) {
+      if (knownStock !== undefined && knownStock !== null && knownStock !== '') {
+        queryJumpApplyStock(partNo, knownStock);
+        return;
+      }
+      if (!partNo) return;
+      const cacheKey = 'getStock:' + String(partNo).trim().toUpperCase();
+      try {
+        const r = await invApiGet({ action: 'getStock', part_no: partNo, limit: 5 });
+        if (r && r.status === 'success' && r.data) {
+          syncCachePut(cacheKey, r);
+          syncMarkReadFresh();
+          if (r.data.stock !== undefined && r.data.stock !== null) queryJumpApplyStock(partNo, r.data.stock);
+        }
+      } catch (err) {
+        const hit = typeof syncCacheGet === 'function' ? syncCacheGet(cacheKey) : null;
+        const stock = hit && hit.data && hit.data.data ? hit.data.data.stock : (hit && hit.data && hit.data.stock);
+        if (stock !== undefined && stock !== null) {
+          if (typeof syncMarkReadStale === 'function') syncMarkReadStale(hit.at);
+          queryJumpApplyStock(partNo, stock);
+        }
+      }
+    }
+    function queryJumpGo(partNo) {
+      partNo = String(partNo || '').trim();
+      if (!partNo) return;
+      if (authRole !== 'A' || !authPassword) {
+        loginCallback = () => { if (authRole === 'A') queryJumpGo(partNo); };
+        openLoginModal('出入庫需要管理員密碼');
+        return;
+      }
+      qjState = queryJumpSnapshot(partNo);
+      qjEntering = true;
+      try {
+        switchView('inventory');
+        switchInvTab('scan');
+      } finally {
+        qjEntering = false;
+      }
+      queryJumpRenderBtn();
+      const input = document.getElementById('invManualPartNo');
+      if (input) input.value = partNo;
+      loadInvPart(partNo);
+    }
+    async function queryJumpReturn(opts) {
+      if (!qjState) return;
+      const st = qjState;
+      const partNo = (opts && opts.partNo) || st.partNo;
+      qjState = null;
+      queryJumpRenderBtn();
+      switchView('search');
+      if (st.tab) switchSearchTab(st.tab);
+      if (partNo && Array.isArray(lastResultList) && lastResultList.length) {
+        await queryJumpRefreshStock(partNo, opts && opts.stock);
+        if (typeof lastResultTotal === 'number') renderResultList(lastResultList, lastResultTotal);
+        else renderResultList(lastResultList);
+      }
+      queryJumpRestoreScroll(st);
+    }
+
     // 清單模式：像 Excel 的表格（料號固定在左邊，可排序；詳細規格、備註直接顯示）
     function buildResultTable(dataList) {
       const canQuick = authRole === 'A' || authRole === 'B'; // 點料號編輯、點回廠日期新增：只有管理員、倉庫人員
       const cols = [
-        { key: 'idx', label: '序號', get: (d, i) => i + 1, th: 'rv-idx', td: 'rv-idx text-gray-500 text-right' },
+        { key: 'idx', label: '序號', get: (d, i) => i + 1, th: 'rv-idx', td: 'rv-idx text-center',
+          html: (d, i) => d.part_no ? `<button type="button" data-act="qj" title="到出入庫" aria-label="第 ${i + 1} 筆，到出入庫" class="qj-idx">${i + 1}</button>` : String(i + 1) },
         { key: 'part_no', label: '料號', get: d => d.part_no, th: 'rv-sticky', td: 'rv-sticky font-mono font-semibold',
           html: canQuick ? d => d.part_no ? `<button type="button" data-act="edit" title="點一下進入編輯" class="text-blue-300 hover:text-blue-200 underline decoration-dotted underline-offset-4">${invEsc(d.part_no)}</button>` : '' : null },
         { key: 'name', label: '名稱', get: d => d.name, th: '', td: 'rv-name' },
+        { key: 'stock', label: '庫存', get: d => (d.stock === 0 || d.stock) ? d.stock : '', th: '', td: 'font-mono text-right' },
         { key: 'spec', label: '規格（長*內*外）', get: d => partSpec(d), th: '', td: '' },
         { key: 'location_in', label: '當前儲位', get: d => d.location_in, th: '', td: 'font-mono' },
         { key: 'location_out', label: '組裝位置', get: d => d.location_out, th: '', td: '' },
@@ -1719,15 +1858,14 @@
         const tr = document.createElement('tr');
         tr.className = 'rv-row ' + (n % 2 ? 'rv-odd' : 'rv-even');
         tr.dataset.partNo = d.part_no || '';
-        tr.innerHTML = cols.map(c => `<td class="${c.td} px-3 py-2 border border-gray-800 ${(c.key === 'name' || c.key === 'notes') ? '' : 'whitespace-nowrap'}">${c.html ? (c.html(d) || '-') : show(c.get(d, i))}</td>`).join('');
-        if (canQuick) {
-          tr.addEventListener('click', e => {
-            const b = e.target.closest('[data-act]');
-            if (!b) return;
-            if (b.dataset.act === 'edit') quickEditPart(d.part_no);
-            else if (b.dataset.act === 'rd') quickAddReturnDate(d.part_no);
-          });
-        }
+        tr.innerHTML = cols.map(c => `<td class="${c.td} px-3 py-2 border border-gray-800 ${(c.key === 'name' || c.key === 'notes') ? '' : 'whitespace-nowrap'}">${c.html ? (c.html(d, i) || '-') : show(c.get(d, i))}</td>`).join('');
+        tr.addEventListener('click', e => {
+          const b = e.target.closest('[data-act]');
+          if (!b) return;
+          if (b.dataset.act === 'qj') queryJumpGo(d.part_no);
+          else if (canQuick && b.dataset.act === 'edit') quickEditPart(d.part_no);
+          else if (canQuick && b.dataset.act === 'rd') quickAddReturnDate(d.part_no);
+        });
         tbody.appendChild(tr);
       });
       table.appendChild(tbody);
@@ -1790,18 +1928,27 @@
         card.dataset.partNo = data.part_no || '';
         card.className = "bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl";
 
+        const stockText = (data.stock === 0 || data.stock) ? String(data.stock) : '—';
         card.innerHTML = `
           <div class="border-b border-gray-800 pb-3">
             <span class="text-xl font-semibold px-2 py-0.5 bg-blue-900/60 text-blue-300 border border-blue-700/50 rounded-md">
               ${invEsc(data.category || '未分類')}
             </span>
-            <h2 class="text-xl font-bold text-gray-100 mt-1">${index + 1}. ${invEsc(data.name || '未命名配件')}</h2>
+            <h2 class="text-xl font-bold text-gray-100 mt-1 flex flex-wrap items-center gap-2">
+              <button type="button" data-act="qj" title="到出入庫" aria-label="第 ${index + 1} 筆，到出入庫" class="qj-idx text-xl">${index + 1}</button>
+              <span>${invEsc(data.name || '未命名配件')}</span>
+            </h2>
           </div>
 
           <div class="grid grid-cols-2 gap-3 text-xl">
             <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
               <span class="text-gray-400">料號</span>
               <p class="font-mono font-semibold text-gray-100 mt-0.5">${invEsc(data.part_no || '-')}</p>
+            </div>
+
+            <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
+              <span class="text-gray-400">目前庫存</span>
+              <p class="font-mono font-extrabold text-gray-100 mt-0.5">${invEsc(stockText)}</p>
             </div>
 
             <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
@@ -1825,9 +1972,12 @@
           </div>
           <div data-rd-slot>${rdCardBlock(data.return_dates, canQuickRd)}</div>
         `;
-        if (canQuickRd && data.part_no) {
-          card.addEventListener('click', e => { if (e.target.closest('[data-act="rd"]')) quickAddReturnDate(data.part_no); });
-        }
+        card.addEventListener('click', e => {
+          const b = e.target.closest('[data-act]');
+          if (!b) return;
+          if (b.dataset.act === 'qj') queryJumpGo(data.part_no);
+          else if (canQuickRd && b.dataset.act === 'rd') quickAddReturnDate(data.part_no);
+        });
 
         container.appendChild(card);
       });
@@ -2384,6 +2534,7 @@
     }
 
     function logout() {
+      queryJumpClear();
       woDraftClear(); // v42：登出就不留草稿
       clearAuth();
       applyRoleUI();
@@ -2960,6 +3111,8 @@
 
     // ======================================================================
     // ==================== 進銷存（QR 掃碼）模組 ====================
+    // v46：掃描功能先隱藏。要恢復時把 window.INV_QR_SCAN_ENABLED 改成 true（頁首那一行）。
+    const INV_QR_SCAN_ENABLED = window.INV_QR_SCAN_ENABLED === true;
     // 後端對應 Apps Script 動作：getStock / getMovements (GET，單一料號不必登入)；getLowStock / getHandlers / addMovement (POST，要帶密碼)
     // ======================================================================
     const INV_TYPES = {
@@ -3006,6 +3159,7 @@
 
     // ---------- 主畫面切換（配件查詢 / 進銷存 / 工作單） ----------
     function switchView(view) {
+      if ((view === 'inventory' || view === 'returns' || view === 'workorder') && !qjEntering) queryJumpClear();
       uiSaveState('view', view === 'returns' ? 'inventory' : view);
       if (view === 'returns') uiSaveState('invTab', 'rd');
       let invTab = null;
@@ -3038,7 +3192,7 @@
     function switchInvTab(tab) {
       uiSaveState('invTab', tab);
       if (authRole !== 'A') tab = 'rd'; // 倉庫人員只有「回廠日期」分頁
-      const map = { scan: ['invBoxScan', 'invTabBtnScan'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
+      const map = { scan: ['invBoxScan', 'invTabBtnScan'], today: ['invBoxToday', 'invTabBtnToday'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
       const defaultBtnClass = "px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition";
       const activeBtnClass = "px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition";
       Object.keys(map).forEach(k => {
@@ -3047,13 +3201,14 @@
       });
       if (tab !== 'scan') stopInvScanner();
       if (tab === 'low') loadLowStock();
+      if (tab === 'today') loadTodayMovements();
       if (tab === 'rd') initReturns();
       invApplyRoleTabs();
     }
 
     // 倉庫人員只看得到「回廠日期」分頁，其餘出入庫功能只有管理員
     function invApplyRoleTabs() {
-      ['invTabBtnScan', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
+      ['invTabBtnScan', 'invTabBtnToday', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.classList.toggle('hidden', authRole !== 'A');
       });
@@ -3570,7 +3725,31 @@
     }, 60000);
 
     // ---------- 相機掃描 ----------
+    function invApplyQrScanUi() {
+      const on = window.INV_QR_SCAN_ENABLED === true;
+      const row = document.getElementById('invQrBtnRow');
+      if (row) {
+        row.classList.toggle('hidden', !on);
+        if (on) row.classList.add('flex');
+      }
+      const lab = document.getElementById('invManualPartNoLabel');
+      if (lab) lab.textContent = on ? '或手動輸入料號' : '手動輸入料號';
+      if (!on) {
+        ['invBtnStartScan', 'invBtnStopScan', 'invReader', 'invScanStatus'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
+      }
+    }
+    if (INV_QR_SCAN_ENABLED) {
+      const s = document.createElement('script');
+      s.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+      document.head.appendChild(s);
+    }
+    invApplyQrScanUi();
+
     async function startInvScanner() {
+      if (!INV_QR_SCAN_ENABLED || window.INV_QR_SCAN_ENABLED !== true) return;
       if (typeof Html5Qrcode === 'undefined') {
         uiAlert('掃碼元件載入失敗，請確認網路連線後重新整理頁面，或改用手動輸入料號。');
         return;
@@ -3611,9 +3790,11 @@
       if (reader) reader.classList.add('hidden');
       const b1 = document.getElementById('invBtnStartScan');
       const b2 = document.getElementById('invBtnStopScan');
-      if (b1) { b1.classList.remove('hidden'); b1.innerText = '掃描 QR CODE'; }
+      const on = window.INV_QR_SCAN_ENABLED === true;
+      if (b1) { b1.classList.toggle('hidden', !on); b1.innerText = '掃描 QR CODE'; }
       if (b2) b2.classList.add('hidden');
       setInvScanStatus('idle');
+      if (!on) invApplyQrScanUi();
     }
 
     function setInvScanStatus(state) {
@@ -3857,13 +4038,14 @@
       };
 
       try {
-        const result = await syncSendOrQueue('addMovement', payload, `${invType} ${partNo} × ${f.qty}`);
+        const result = await syncSendOrQueue('addMovement', payload, `${invType} ${partNo} × ${f.qty}`, { part_name: invCurrentPart.part.name || '' });
         if (result && result.queued) {
           invLastSubmitted = { key, time: Date.now() };
           closeInvConfirm();
           showInvToast('已記住，連上後會自動補送：' + invType + ' ' + partNo, 'info');
           addInvSessionLog(partNo, invCurrentPart.part.name, invType, (invType === '出貨' ? -f.qty : f.qty), '待同步', false);
           resetInvMoveCard();
+          if (qjState) queryJumpReturn({ partNo: partNo }); // v46：離線已記住也算成功，回到原本查詢
         } else if (result.status === 'success') {
           invLastSubmitted = { key, time: Date.now() };
           closeInvConfirm();
@@ -3873,6 +4055,7 @@
           if (d.low_stock) setTimeout(() => showInvToast(`⚠️ ${partNo} 已低於安全庫存（${d.stock_after} ≤ ${d.safety}）`, 'warn'), 3000);
           resetInvMoveCard();
           if (d.handler_added) refreshHandlers(); // 新的經手人已由後端加入名單，重新讀取
+          if (qjState) queryJumpReturn({ partNo: partNo, stock: d.stock_after }); // v46：存完回到原本查詢並更新庫存
         } else {
           uiAlert('❌ 儲存失敗：' + (result.message || '未知錯誤'));
           if (handleAuthError(result)) closeInvConfirm();
@@ -3910,6 +4093,124 @@
       box.prepend(row);
       while (box.children.length > 20) box.removeChild(box.lastChild);
       wrap.classList.remove('hidden');
+    }
+
+    // ---------- v46：今日庫存異動（台北時間今天；含待同步） ----------
+    function invTaipeiTodayKey(ms) {
+      try {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms == null ? new Date() : new Date(ms));
+      } catch (e) {
+        const d = ms == null ? new Date() : new Date(ms);
+        const t = new Date(d.getTime() + 8 * 3600e3);
+        return t.toISOString().slice(0, 10);
+      }
+    }
+    function invTypeLabel(type) { return type === '盤點調整' ? '盤點' : (type || ''); }
+    function invRoleLabel(role) { return ({ A: '管理員', B: '倉庫人員', C: '現場人員' })[role] || (role || '—'); }
+    function invTodayPendingRows(today) {
+      return (typeof syncQueue !== 'undefined' ? syncQueue : []).filter(it =>
+        it && it.kind === 'addMovement' && (it.status === 'pending' || it.status === 'sending')
+        && invTaipeiTodayKey(it.created_at) === today
+      ).map(it => {
+        const p = it.payload || {};
+        return {
+          time: it.created_at ? new Date(it.created_at).toISOString() : '',
+          part_no: p.part_no || '',
+          name: it.part_name || '',
+          type: p.type || '',
+          qty: p.qty,
+          delta: p.type === '出貨' ? -(Number(p.qty) || 0) : (p.type === '盤點調整' ? null : (Number(p.qty) || 0)),
+          stock_after: null,
+          handler: p.handler || '',
+          note: p.note || '',
+          role: it.role || authRole || '',
+          pending: true
+        };
+      });
+    }
+    function invTodayTotalsHtml(rows, pendingN) {
+      const t = { in_count:0, in_qty:0, out_count:0, out_qty:0, ret_count:0, ret_qty:0, adj_count:0, adj_qty:0 };
+      rows.forEach(m => {
+        const q = Math.abs(Number(m.qty) || 0);
+        if (m.type === '進貨') { t.in_count++; t.in_qty += q; }
+        else if (m.type === '出貨') { t.out_count++; t.out_qty += q; }
+        else if (m.type === '退貨') { t.ret_count++; t.ret_qty += q; }
+        else if (m.type === '盤點調整') { t.adj_count++; t.adj_qty += q; }
+      });
+      const cell = (label, count, qty) => `<div class="bg-gray-950 border border-gray-800 rounded-lg px-3 py-2"><p class="text-gray-400">${label}</p><p class="font-mono font-bold text-gray-100 text-lg">${count} 筆／${qty}</p></div>`;
+      const note = pendingN ? `<p class="col-span-2 sm:col-span-4 text-xs text-amber-300">含待同步 ${pendingN} 筆（尚未寫入試算表）</p>` : '';
+      return cell('進貨', t.in_count, t.in_qty) + cell('出貨', t.out_count, t.out_qty) + cell('退貨', t.ret_count, t.ret_qty) + cell('盤點', t.adj_count, t.adj_qty) + note;
+    }
+    function invTodayRowHtml(m) {
+      const pending = !!m.pending;
+      const delta = m.delta === null || m.delta === undefined || m.delta === '' ? null : Number(m.delta);
+      const deltaTxt = delta === null || isNaN(delta) ? '—' : ((delta > 0 ? '+' : '') + delta);
+      const deltaCls = delta > 0 ? 'text-green-400' : delta < 0 ? 'text-red-400' : 'text-gray-300';
+      const stock = (m.stock_after === 0 || m.stock_after) ? m.stock_after : '—';
+      return `
+        <div class="bg-gray-900 border ${pending ? 'border-amber-700/60' : 'border-gray-800'} rounded-xl px-4 py-3 space-y-1 shadow-sm">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs text-gray-500 font-mono">${invEsc(invFmtTime(m.time))}${pending ? ' <span class="text-amber-300 font-semibold">待同步</span>' : ''}</p>
+              <p class="font-mono font-semibold text-gray-100 text-lg leading-tight mt-0.5">${invEsc(m.part_no || '—')}</p>
+              <p class="text-gray-300 truncate">${invEsc(m.name || '—')}</p>
+            </div>
+            <div class="text-right whitespace-nowrap">
+              <p class="font-semibold text-gray-100">${invEsc(invTypeLabel(m.type))}</p>
+              <p class="font-mono font-extrabold text-xl ${deltaCls}">${invEsc(deltaTxt)}</p>
+              <p class="text-xs text-gray-500">結存 ${invEsc(stock)}</p>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500">${invEsc(invRoleLabel(m.role))}${m.handler ? ' ／ ' + invEsc(m.handler) : ''}${m.note ? ' ／ ' + invEsc(m.note) : ''}</p>
+        </div>`;
+    }
+    async function loadTodayMovements() {
+      const dateEl = document.getElementById('invTodayDate');
+      const totEl = document.getElementById('invTodayTotals');
+      const box = document.getElementById('invTodayResult');
+      if (!box) return;
+      const today = invTaipeiTodayKey();
+      if (dateEl) dateEl.textContent = '台北時間 ' + today;
+      box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>讀取中…</p></div>`;
+      let serverList = [];
+      let stale = false;
+      try {
+        const result = await invApiPost({ action: 'getTodayMovements', password: authPassword });
+        if (handleAuthError(result)) {
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 請先登入</div>`;
+          if (totEl) totEl.innerHTML = '';
+          return;
+        }
+        if (result.status !== 'success') {
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ ${invEsc(result.message || '讀取失敗')}</div>`;
+          if (totEl) totEl.innerHTML = '';
+          return;
+        }
+        const d = result.data || {};
+        if (d.date) { if (dateEl) dateEl.textContent = '台北時間 ' + d.date; }
+        serverList = Array.isArray(d.movements) ? d.movements.slice() : [];
+        if (typeof syncCachePut === 'function') syncCachePut('getTodayMovements', result);
+        if (typeof syncMarkReadFresh === 'function') syncMarkReadFresh();
+      } catch (err) {
+        console.error(err);
+        stale = true;
+        const hit = typeof syncCacheGet === 'function' ? syncCacheGet('getTodayMovements') : null;
+        const d = hit && hit.data && hit.data.data ? hit.data.data : (hit && hit.data);
+        if (d && Array.isArray(d.movements)) {
+          serverList = d.movements.slice();
+          if (typeof syncMarkReadStale === 'function') syncMarkReadStale(hit.at);
+        }
+      }
+      const pending = invTodayPendingRows(today);
+      const rows = pending.concat(serverList);
+      rows.sort((a, b) => String(b.time).localeCompare(String(a.time)));
+      if (totEl) totEl.innerHTML = invTodayTotalsHtml(rows, pending.length);
+      if (!rows.length) {
+        box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">今天還沒有庫存異動${pending.length ? '' : ''}</div>`;
+        return;
+      }
+      const staleNote = stale ? '<p class="text-xs text-amber-300 mb-2">非即時資料</p>' : '';
+      box.innerHTML = staleNote + rows.map(invTodayRowHtml).join('');
     }
 
     // ---------- 庫存異動查詢 ----------
