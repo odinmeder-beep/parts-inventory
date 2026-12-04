@@ -331,9 +331,10 @@
           <button type="button" id="qjBackBtn" onclick="queryJumpReturn()"
                   class="hidden text-sm font-semibold text-blue-300 hover:text-blue-200 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg px-3 py-2 transition">← 返回查詢</button>
         </div>
-        <div class="flex bg-gray-900 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1">
+        <div class="flex flex-wrap bg-gray-900 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1">
           <button id="invTabBtnScan" onclick="switchInvTab('scan')" class="px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition">出入庫</button>
           <button id="invTabBtnToday" onclick="switchInvTab('today')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">今日異動</button>
+          <button id="invTabBtnOverview" onclick="switchInvTab('overview')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">出入庫總覽</button>
           <button id="invTabBtnLookup" onclick="switchInvTab('lookup')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">庫存異動查詢</button>
           <button id="invTabBtnLow" onclick="switchInvTab('low')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">低庫存清單</button>
           <button id="invTabBtnRd" onclick="switchInvTab('rd')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">回廠日期</button>
@@ -480,6 +481,35 @@
         <div id="invTodayResult" class="space-y-2"></div>
       </div>
 
+      <!-- 🌟 子頁：出入庫總覽（管理員、倉庫人員；可刪除一筆異動） -->
+      <div id="invBoxOverview" class="hidden space-y-4">
+        <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
+          <div class="flex flex-wrap gap-2 text-xs font-semibold">
+            <button type="button" onclick="setMoPreset(3)" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">近三個月</button>
+            <button type="button" onclick="setMoPreset(6)" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">六個月</button>
+            <button type="button" onclick="setMoPreset(12)" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">一年</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="moFrom" class="block text-xs font-medium text-gray-400 mb-1">開始日期</label>
+              <input type="date" id="moFrom" class="w-full bg-gray-950 border border-gray-700 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 [color-scheme:dark]">
+            </div>
+            <div>
+              <label for="moTo" class="block text-xs font-medium text-gray-400 mb-1">結束日期</label>
+              <input type="date" id="moTo" class="w-full bg-gray-950 border border-gray-700 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500 [color-scheme:dark]">
+            </div>
+            <div class="col-span-2">
+              <label for="moKeyword" class="block text-xs font-medium text-gray-400 mb-1">料號／名稱</label>
+              <input type="text" id="moKeyword" maxlength="40" autocomplete="off"
+                     onkeydown="if(event.key === 'Enter' && !event.isComposing){ event.preventDefault(); loadMovementOverview(); }"
+                     class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
+            </div>
+          </div>
+          <button id="moBtnLoad" type="button" onclick="loadMovementOverview()" class="w-full bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold py-2.5 rounded-lg transition shadow-lg shadow-blue-600/30">查詢</button>
+        </div>
+        <div id="moResult" class="space-y-2"></div>
+      </div>
+
       <div id="invBoxLookup" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div>
@@ -604,6 +634,11 @@
       <!-- 🌟 子頁 2：工作單紀錄 -->
       <div id="woBoxLog" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
+          <div class="flex flex-wrap gap-2 text-xs font-semibold">
+            <button type="button" onclick="setWlPreset(3)" class="wl-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">近三個月</button>
+            <button type="button" onclick="setWlPreset(6)" class="wl-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">六個月</button>
+            <button type="button" onclick="setWlPreset(12)" class="wl-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">一年</button>
+          </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label for="wlFrom" class="block text-xs font-medium text-gray-400 mb-1">開始日期</label>
@@ -1208,7 +1243,7 @@
         if (['search', 'inventory', 'workorder'].includes(o.view)) switchView(o.view);
         const cur = ['search', 'inventory', 'workorder'].find(k => !document.getElementById({ search: 'viewSearch', inventory: 'viewInventory', workorder: 'viewWorkOrder' }[k]).classList.contains('hidden'));
         if (cur === 'workorder' && ['form', 'log', 'stats', 'analysis'].includes(o.woTab)) switchWoTab(o.woTab);
-        if (cur === 'inventory' && ['scan', 'today', 'lookup', 'low', 'rd'].includes(o.invTab)) switchInvTab(o.invTab);
+        if (cur === 'inventory' && ['scan', 'today', 'overview', 'lookup', 'low', 'rd'].includes(o.invTab)) switchInvTab(o.invTab);
       } catch (e) { console.error(e); }
       uiRestoring = false;
     }
@@ -1235,7 +1270,7 @@
       const boxName = document.getElementById('searchBoxName');
       const boxSpec = document.getElementById('searchBoxSpec');
       const boxAdv = document.getElementById('searchBoxAdv');
-      if (tab === 'adv' && authRole !== 'A') tab = 'spec'; // 進階查詢只有管理員能用
+      if (tab === 'adv' && authRole !== 'A' && authRole !== 'B') tab = 'spec'; // 進階查詢：管理員、倉庫人員（未登入不行）
 
       const btnPartNo = document.getElementById('tabBtnPartNo');
       const btnName = document.getElementById('tabBtnName');
@@ -1255,7 +1290,7 @@
       btnPartNo.className = defaultBtnClass;
       btnName.className = defaultBtnClass;
       btnSpec.className = defaultBtnClass;
-      btnAdv.className = defaultBtnClass + (authRole === 'A' ? '' : ' hidden');
+      btnAdv.className = defaultBtnClass + ((authRole === 'A' || authRole === 'B') ? '' : ' hidden');
 
       // 依選取項目開啟對應卡片與亮燈
       if (tab === 'partNo') {
@@ -1766,9 +1801,9 @@
     function queryJumpGo(partNo) {
       partNo = String(partNo || '').trim();
       if (!partNo) return;
-      if (authRole !== 'A' || !authPassword) {
-        loginCallback = () => { if (authRole === 'A') queryJumpGo(partNo); };
-        openLoginModal('出入庫需要管理員密碼');
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) {
+        loginCallback = () => { if (authRole === 'A' || authRole === 'B') queryJumpGo(partNo); };
+        openLoginModal('出入庫需要登入');
         return;
       }
       qjState = queryJumpSnapshot(partNo);
@@ -1809,16 +1844,13 @@
         { key: 'part_no', label: '料號', get: d => d.part_no, th: 'rv-sticky', td: 'rv-sticky font-mono font-semibold',
           html: canQuick ? d => d.part_no ? `<button type="button" data-act="edit" title="點一下進入編輯" class="text-blue-300 hover:text-blue-200 underline decoration-dotted underline-offset-4">${invEsc(d.part_no)}</button>` : '' : null },
         { key: 'name', label: '名稱', get: d => d.name, th: '', td: 'rv-name' },
+        { key: 'spec_detail', label: '詳細規格', get: d => partSpecDetail(d), th: '', td: '' },
         { key: 'stock', label: '庫存', get: d => (d.stock === 0 || d.stock) ? d.stock : '', th: '', td: 'font-mono text-right' },
-        { key: 'spec', label: '規格（長*內*外）', get: d => partSpec(d), th: '', td: '' },
         { key: 'location_in', label: '當前儲位', get: d => d.location_in, th: '', td: 'font-mono' },
         { key: 'location_out', label: '組裝位置', get: d => d.location_out, th: '', td: '' },
         { key: 'category', label: '分類', get: d => d.category, th: '', td: '' },
-        { key: 'spec_detail', label: '詳細規格', get: d => partSpecDetail(d), th: '', td: '' },
         { key: 'notes', label: '備註說明', get: d => d.notes, th: '', td: 'rv-notes' },
-        { key: 'return_dates', label: '回廠日期', get: d => (Array.isArray(d.return_dates) && d.return_dates[0] ? d.return_dates[0].date : ''), th: '', td: '', html: d => canQuick && d.part_no
-          ? `<button type="button" data-act="rd" title="點一下新增回廠日期" class="inline-flex items-center hover:opacity-80">${rdChipsHTML(d.return_dates, true) || '<span class="text-gray-500 px-1">-</span>'}</button>`
-          : rdChipsHTML(d.return_dates, true) }
+        { key: 'return_dates', label: '回廠日期', get: d => (Array.isArray(d.return_dates) && d.return_dates[0] ? d.return_dates[0].date : ''), th: '', td: '', html: d => rdListCellHTML(d.return_dates, canQuick, d.part_no) }
       ];
       const show = v => (v === undefined || v === null || String(v).trim() === '') ? '-' : invEsc(v);
 
@@ -1847,13 +1879,14 @@
         const tr = document.createElement('tr');
         tr.className = 'rv-row ' + (n % 2 ? 'rv-odd' : 'rv-even');
         tr.dataset.partNo = d.part_no || '';
-        tr.innerHTML = cols.map(c => `<td class="${c.td} px-3 py-2 border border-gray-800 ${(c.key === 'name' || c.key === 'notes') ? '' : 'whitespace-nowrap'}">${c.html ? (c.html(d, i) || '-') : show(c.get(d, i))}</td>`).join('');
+        tr.innerHTML = cols.map(c => `<td${c.key === 'return_dates' ? ' data-rd-cell' : ''} class="${c.td} px-3 py-2 border border-gray-800 ${(c.key === 'name' || c.key === 'notes' || c.key === 'spec_detail' || c.key === 'return_dates') ? '' : 'whitespace-nowrap'}">${c.html ? (c.html(d, i) || '-') : show(c.get(d, i))}</td>`).join('');
         tr.addEventListener('click', e => {
           const b = e.target.closest('[data-act]');
           if (!b) return;
           if (b.dataset.act === 'qj') queryJumpGo(d.part_no);
           else if (canQuick && b.dataset.act === 'edit') quickEditPart(d.part_no);
           else if (canQuick && b.dataset.act === 'rd') quickAddReturnDate(d.part_no);
+          else if (canQuick && b.dataset.act === 'rd-del') quickDeleteReturnDate(d.part_no, b);
         });
         tbody.appendChild(tr);
       });
@@ -1918,46 +1951,29 @@
         card.className = "bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl";
 
         const stockText = (data.stock === 0 || data.stock) ? String(data.stock) : '—';
+        const cell = (label, value, extra) => `<div class="bg-gray-950 p-2.5 rounded border border-gray-800"><span class="text-gray-400">${label}</span><p class="${extra || 'font-semibold'} text-gray-100 mt-0.5">${value}</p></div>`;
         card.innerHTML = `
           <div class="border-b border-gray-800 pb-3">
-            <span class="text-xl font-semibold px-2 py-0.5 bg-blue-900/60 text-blue-300 border border-blue-700/50 rounded-md">
-              ${invEsc(data.category || '未分類')}
-            </span>
-            <h2 class="text-xl font-bold text-gray-100 mt-1 flex flex-wrap items-center gap-2">
+            <h2 class="text-xl font-bold text-gray-100 flex flex-wrap items-center gap-2">
               <button type="button" data-act="qj" title="到出入庫" aria-label="第 ${index + 1} 筆，到出入庫" class="qj-idx text-xl">${index + 1}</button>
               <span>${invEsc(data.name || '未命名配件')}</span>
             </h2>
           </div>
 
           <div class="grid grid-cols-2 gap-3 text-xl">
-            <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
-              <span class="text-gray-400">料號</span>
-              <p class="font-mono font-semibold text-gray-100 mt-0.5">${invEsc(data.part_no || '-')}</p>
+            ${cell('料號', invEsc(data.part_no || '-'), 'font-mono font-semibold')}
+            <div class="bg-gray-950 p-2.5 rounded border border-gray-800 col-span-2">
+              <span class="text-gray-400">詳細規格</span>
+              <p class="font-semibold text-gray-100 mt-0.5">${invEsc(partSpecDetail(data) || '-')}</p>
             </div>
-
-            <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
-              <span class="text-gray-400">目前庫存</span>
-              <p class="font-mono font-extrabold text-gray-100 mt-0.5">${invEsc(stockText)}</p>
+            ${cell('庫存', invEsc(stockText), 'font-mono font-extrabold')}
+            ${cell('當前儲位', invEsc(data.location_in || '無'), 'font-mono font-extrabold')}
+            ${cell('組裝位置', invEsc(data.location_out || '無'))}
+            ${cell('分類', invEsc(data.category || '未分類'))}
+            <div class="bg-gray-950 p-2.5 rounded border border-gray-800 col-span-2">
+              <span class="text-gray-400">備註說明</span>
+              <p class="text-gray-300 mt-0.5">${invEsc(data.notes || '無')}</p>
             </div>
-
-            <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
-              <span class="text-gray-400">當前儲位</span>
-              <p class="font-mono font-extrabold text-gray-100 mt-0.5">${invEsc(data.location_in || '無')}</p>
-            </div>
-
-            <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
-              <span class="text-gray-400">規格 (長*內*外)</span>
-              <p class="font-semibold text-gray-100 mt-0.5">${invEsc(partSpec(data) || '-')}</p>
-            </div>
-            <div class="bg-gray-950 p-2.5 rounded border border-gray-800">
-              <span class="text-gray-400">組裝位置</span>
-              <p class="font-semibold text-gray-100 mt-0.5">${invEsc(data.location_out || '無')}</p>
-            </div>
-          </div>
-
-          <div class="bg-gray-950 p-3 rounded border border-gray-800 space-y-1 text-xl text-gray-400">
-            <p><strong>詳細規格：</strong><span class="text-gray-100">${invEsc(partSpecDetail(data) || '-')}</span></p>
-            <p><strong>備註說明：</strong><span class="text-gray-300">${invEsc(data.notes || '無')}</span></p>
           </div>
           <div data-rd-slot>${rdCardBlock(data.return_dates, canQuickRd)}</div>
         `;
@@ -1966,6 +1982,7 @@
           if (!b) return;
           if (b.dataset.act === 'qj') queryJumpGo(data.part_no);
           else if (canQuickRd && b.dataset.act === 'rd') quickAddReturnDate(data.part_no);
+          else if (canQuickRd && b.dataset.act === 'rd-del') quickDeleteReturnDate(data.part_no, b);
         });
 
         container.appendChild(card);
@@ -2127,6 +2144,21 @@
       if (!partNo) return;
       const d = (lastResultList || []).find(x => x && x.part_no === partNo) || { part_no: partNo };
       rdOpenQuickModal(d);
+    }
+    // 配件查詢（卡片、清單）刪除回廠日期：刪的是「那一筆回廠紀錄」，不是清空全部；線上限定，不進待同步佇列
+    function quickDeleteReturnDate(partNo, btn) {
+      if (authRole !== 'A' && authRole !== 'B') return;
+      if (!partNo) return;
+      if (!authPassword) {
+        loginCallback = () => { if (authRole === 'A' || authRole === 'B') quickDeleteReturnDate(partNo); };
+        openLoginModal('刪除回廠日期需要登入');
+        return;
+      }
+      const d = (lastResultList || []).find(x => x && x.part_no === partNo) || { part_no: partNo, return_dates: [] };
+      const list = Array.isArray(d.return_dates) ? d.return_dates : [];
+      if (!list.length) { showInvToast('沒有可刪的回廠日期', 'warn'); return; }
+      if (list.length === 1) { deleteReturnDate(list[0], btn, partNo); return; }
+      rdOpenDeleteModal(d);
     }
 
     // ==================== 進階查詢（條件產生器，只有管理員；後端 advancedSearch） ====================
@@ -2384,7 +2416,7 @@
     }
 
     async function advSearch() {
-      if (authRole !== 'A' || !authPassword) { openLoginModal('進階查詢需要管理員密碼'); return; }
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) { openLoginModal('進階查詢需要登入'); return; }
       if (advBusy) return;
       const query = advBuildQuery(advState || { groups: [] });
       if (!query) { advSetMsg('請至少輸入一個條件'); return; }
@@ -2449,14 +2481,13 @@
     }
     function applyRoleUIInner() {
       const loggedIn = authRole === 'A' || authRole === 'B';
-      const canMove = authRole === 'A' || authRole === 'B'; // 出入庫管理：管理員（全部分頁）、倉庫人員（只有「回廠日期」分頁）
+      const canMove = authRole === 'A' || authRole === 'B'; // 出入庫管理：管理員、倉庫人員（全部分頁）
       const canEditParts = loggedIn;             // 新增／修改配件資料：倉庫人員和管理員
-      const isAdmin = authRole === 'A';
-      const canWoLog = loggedIn;                 // 工作單「紀錄」「統計」：管理員和倉庫人員都看得到（刪除只有管理員）
+      const isAdmin = loggedIn;                  // v48：除了緊急暫停，其餘功能管理員、倉庫人員都可用
+      const canWoLog = loggedIn;                 // 工作單「紀錄」「統計」：管理員和倉庫人員
       if (!canMove && !document.getElementById('viewInventory').classList.contains('hidden')) switchView('search');
       if (!canWoLog && !document.getElementById('viewWorkOrder').classList.contains('hidden')) switchView('search');
-      woApplyRoleTabs(); // 倉庫人員看得到「建立工作單」「紀錄」；統計、分析只有管理員
-      if (canMove && !document.getElementById('viewInventory').classList.contains('hidden') && authRole !== 'A') switchInvTab('rd'); // 倉庫人員只留「回廠日期」
+      woApplyRoleTabs(); // v48：倉庫人員看得到「建立工作單」「紀錄」「統計」「分析」
       invApplyRoleTabs();
       const roleLabel = document.getElementById('roleNameLabel');
       roleLabel.textContent = loggedIn ? ROLE_LABELS[authRole] : '';
@@ -2466,13 +2497,13 @@
       if (!loggedIn) closeRoleMenu();
       document.getElementById('nav-inv').classList.toggle('hidden', !canMove);
       document.getElementById('nav-wo').classList.toggle('hidden', !canWoLog);
-      document.getElementById('woBtnDrawingMgr').classList.toggle('hidden', !isAdmin); // 圖號管理：只有管理員
-      document.querySelectorAll('.wo-opt-mgr').forEach(b => b.classList.toggle('hidden', !isAdmin)); // 品牌、單名管理：只有管理員
+      document.getElementById('woBtnDrawingMgr').classList.toggle('hidden', !isAdmin); // 圖號管理：管理員、倉庫人員
+      document.querySelectorAll('.wo-opt-mgr').forEach(b => b.classList.toggle('hidden', !isAdmin)); // 品牌、單名管理：管理員、倉庫人員
       if (!isAdmin) closeOptModal();
       woUpdateSaveBtn(); // 工作單「儲存」：管理員、倉庫人員（v39）
       rdApplyRole(loggedIn); // 回廠日期：新增／刪除給管理員、倉庫人員
       if (!isAdmin) closeDwModal();
-      document.getElementById('tabBtnAdv').classList.toggle('hidden', !isAdmin); // 進階查詢：只有管理員
+      document.getElementById('tabBtnAdv').classList.toggle('hidden', !isAdmin); // 進階查詢：管理員、倉庫人員
       if (!isAdmin && !document.getElementById('searchBoxAdv').classList.contains('hidden')) switchSearchTab('spec');
       document.getElementById('addBtnWrap').classList.toggle('hidden', !canEditParts);
       const editBtn = document.getElementById('btnEditExist');
@@ -2486,7 +2517,7 @@
       }
       if (!isAdmin && typeof invType !== 'undefined' && invType === '盤點調整') setInvType('出貨');
       if (!canMove) closeHandlerModal();
-      renderHandlerModalList(); // 身分改變時更新名單彈窗（刪除鈕只給管理員）
+      renderHandlerModalList(); // 身分改變時更新名單彈窗（刪除鈕給管理員、倉庫人員）
       if (!canEditParts) {
         const addModal = document.getElementById('addModal');
         if (addModal && !addModal.classList.contains('hidden')) {
@@ -3108,7 +3139,7 @@
       '進貨':   { color: 'green',  sign: '+', hint: '', qtyLabel: '進貨數量' },
       '出貨':   { color: 'red',    sign: '−', hint: '', qtyLabel: '出貨數量' },
       '退貨':   { color: 'sky',    sign: '+', hint: '組裝產線退回倉庫，庫存增加。', qtyLabel: '退回數量' },
-      '盤點調整': { color: 'violet', sign: '=', hint: '輸入「實際盤點數量」，系統自動算出差額。只有管理員可以使用。', qtyLabel: '實際盤點數量' }
+      '盤點調整': { color: 'violet', sign: '=', hint: '輸入「實際盤點數量」，系統自動算出差額。管理員、倉庫人員可以使用。', qtyLabel: '實際盤點數量' }
     };
     const INV_SCAN_COOLDOWN_MS = 3000;     // 同一個 QR 碼 3 秒內重複讀取會被忽略
     const INV_REPEAT_WARN_MS = 60000;      // 60 秒內送出完全相同的異動會再確認一次
@@ -3154,7 +3185,6 @@
       let invTab = null;
       if (view === 'returns') { view = 'inventory'; invTab = 'rd'; } // 回廠日期已收進出入庫管理
       if (view === 'inventory' && authRole !== 'A' && authRole !== 'B') view = 'search'; // 出入庫管理：管理員、倉庫人員（倉庫人員只有回廠日期）
-      if (view === 'inventory' && authRole === 'B') invTab = 'rd';
       if (view === 'workorder' && authRole !== 'A' && authRole !== 'B') view = 'search'; // 工作單頁：管理員；倉庫人員有建立工作單、紀錄
       const navs = { search: 'nav-spec', inventory: 'nav-inv', workorder: 'nav-wo' };
       const views = { search: 'viewSearch', inventory: 'viewInventory', workorder: 'viewWorkOrder' };
@@ -3164,7 +3194,7 @@
         document.getElementById(views[k]).classList.toggle('hidden', k !== view);
         document.getElementById(navs[k]).className = k === view ? activeNav : idleNav;
       });
-      if (view === 'inventory' && authRole === 'A') {
+      if (view === 'inventory' && (authRole === 'A' || authRole === 'B')) {
         const h = document.getElementById('invHandler');
         if (h && !h.value) h.value = localStorage.getItem('inv_handler') || '';
         refreshHandlers(); // 進入出入庫頁時更新經手人名單（失敗就用這台裝置上次存的）
@@ -3180,8 +3210,8 @@
 
     function switchInvTab(tab) {
       uiSaveState('invTab', tab);
-      if (authRole !== 'A') tab = 'rd'; // 倉庫人員只有「回廠日期」分頁
-      const map = { scan: ['invBoxScan', 'invTabBtnScan'], today: ['invBoxToday', 'invTabBtnToday'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
+      if (authRole !== 'A' && authRole !== 'B') tab = 'rd'; // 未登入不能進其他出入庫分頁
+      const map = { scan: ['invBoxScan', 'invTabBtnScan'], today: ['invBoxToday', 'invTabBtnToday'], overview: ['invBoxOverview', 'invTabBtnOverview'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
       const defaultBtnClass = "px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition";
       const activeBtnClass = "px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition";
       Object.keys(map).forEach(k => {
@@ -3191,15 +3221,16 @@
       if (tab !== 'scan') stopInvScanner();
       if (tab === 'low') loadLowStock();
       if (tab === 'today') loadTodayMovements();
+      if (tab === 'overview') loadMovementOverview();
       if (tab === 'rd') initReturns();
       invApplyRoleTabs();
     }
 
-    // 倉庫人員只看得到「回廠日期」分頁，其餘出入庫功能只有管理員
+    // 出入庫分頁：管理員、倉庫人員都看得到（緊急暫停不在這裡）
     function invApplyRoleTabs() {
-      ['invTabBtnScan', 'invTabBtnToday', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
+      ['invTabBtnScan', 'invTabBtnToday', 'invTabBtnOverview', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
         const b = document.getElementById(id);
-        if (b) b.classList.toggle('hidden', authRole !== 'A');
+        if (b) b.classList.toggle('hidden', authRole !== 'A' && authRole !== 'B');
       });
     }
 
@@ -3991,15 +4022,11 @@
       const f = readInvForm();
       const partNo = invCurrentPart.part.part_no;
 
-      // 出入庫：網頁上只開放管理員（後端 A、B 都允許，並會再驗一次密碼）
-      if (authRole !== 'A' || !authPassword) {
+      // 出入庫、盤點：管理員、倉庫人員（後端也會再驗一次密碼）
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) {
         closeInvConfirm();
-        loginCallback = () => { if (authRole === 'A') openInvConfirm(); };
-        openLoginModal('出入庫需要管理員密碼');
-        return;
-      }
-      if (invType === '盤點調整' && authRole !== 'A') {
-        uiAlert('盤點調整只有管理員可以使用。');
+        loginCallback = () => { if (authRole === 'A' || authRole === 'B') openInvConfirm(); };
+        openLoginModal('出入庫需要登入');
         return;
       }
 
@@ -4188,6 +4215,139 @@
       }
       const staleNote = stale ? '<p class="text-xs text-amber-300 mb-2">非即時資料</p>' : '';
       box.innerHTML = staleNote + rows.map(invTodayRowHtml).join('');
+    }
+
+
+    // ---------- v48：出入庫總覽（管理員、倉庫人員） ----------
+    let moRows = [];
+    let moPresetReady = false;
+    function moCanUse() { return (authRole === 'A' || authRole === 'B') && !!authPassword; }
+    function moPresetRange(n) {
+      const today = woToday();
+      const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+      const p = v => String(v).padStart(2, '0');
+      let fy = y, fm = m - (n - 1);
+      while (fm < 1) { fm += 12; fy--; }
+      return { from: `${fy}-${p(fm)}-01`, to: today };
+    }
+    function setMoPreset(n) {
+      const r = moPresetRange(n);
+      document.getElementById('moFrom').value = r.from;
+      document.getElementById('moTo').value = r.to;
+      loadMovementOverview();
+    }
+    function moTypeText(m) {
+      const label = invTypeLabel(m.type) || m.type || '';
+      if (m.type === '出貨') return label + '（出）';
+      if (m.type === '進貨' || m.type === '退貨') return label + '（入）';
+      return label;
+    }
+    function moRowHtml(m, i) {
+      const delta = m.delta === null || m.delta === undefined || m.delta === '' ? null : Number(m.delta);
+      const deltaTxt = delta === null || isNaN(delta) ? '—' : ((delta > 0 ? '+' : '') + delta);
+      const deltaCls = delta > 0 ? 'text-green-400' : delta < 0 ? 'text-red-400' : 'text-gray-300';
+      const stock = (m.stock_after === 0 || m.stock_after) ? m.stock_after : '—';
+      const doc = m.doc_no ? invEsc(m.doc_no) : '—';
+      return `
+        <div class="bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 space-y-2 shadow-sm">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-xs text-gray-500 font-mono">${invEsc(invFmtTime(m.time))}</p>
+              <p class="font-mono font-semibold text-gray-100 text-lg leading-tight mt-0.5 break-all">${invEsc(m.part_no || '—')}</p>
+              <p class="text-gray-300 break-words">${invEsc(m.name || '—')}</p>
+            </div>
+            <div class="text-right whitespace-nowrap">
+              <p class="font-semibold text-gray-100">${invEsc(moTypeText(m))}</p>
+              <p class="font-mono font-extrabold text-xl ${deltaCls}">${invEsc(deltaTxt)}</p>
+              <p class="text-xs text-gray-500">結存 ${invEsc(stock)}</p>
+            </div>
+          </div>
+          <p class="text-xs text-gray-500 break-all">單據 ${doc}</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-gray-500">${invEsc(invRoleLabel(m.role))}${m.handler ? ' ／ ' + invEsc(m.handler) : ''}${m.note ? ' ／ ' + invEsc(m.note) : ''}</p>
+            <button type="button" data-mo-del="${i}" class="mo-del shrink-0 bg-red-950/50 hover:bg-red-900/60 text-red-300 hover:text-red-200 border border-red-800/60 font-semibold px-3 py-1.5 rounded-lg text-xs transition">刪除</button>
+          </div>
+        </div>`;
+    }
+    async function loadMovementOverview() {
+      const box = document.getElementById('moResult');
+      if (!box) return;
+      if (!moCanUse()) {
+        box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">請先登入</div>`;
+        return;
+      }
+      if (!moPresetReady) {
+        const fromEl = document.getElementById('moFrom');
+        const toEl = document.getElementById('moTo');
+        if (fromEl && !fromEl.value && toEl && !toEl.value) {
+          const r = moPresetRange(3);
+          fromEl.value = r.from;
+          toEl.value = r.to;
+        }
+        moPresetReady = true;
+      }
+      const from = document.getElementById('moFrom').value;
+      const to = document.getElementById('moTo').value;
+      const keyword = document.getElementById('moKeyword').value.trim();
+      box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>讀取中…</p></div>`;
+      try {
+        const result = await invApiPost({ action: 'getMovementOverview', password: authPassword, from: from, to: to, keyword: keyword });
+        if (handleAuthError(result)) {
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 請先登入</div>`;
+          return;
+        }
+        if (result.status !== 'success') {
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ ${invEsc(result.message || '讀取失敗')}</div>`;
+          return;
+        }
+        const d = result.data || {};
+        moRows = Array.isArray(d.movements) ? d.movements : [];
+        if (!moRows.length) {
+          box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">這個條件沒有出入庫紀錄</div>`;
+          return;
+        }
+        const note = d.truncated ? `<p class="text-xs text-amber-300">只顯示最新 ${moRows.length} 筆，共 ${invEsc(d.total)} 筆，請縮小日期或關鍵字</p>` : `<p class="text-xs text-gray-500">共 ${moRows.length} 筆</p>`;
+        box.innerHTML = note + moRows.map(moRowHtml).join('');
+        box.querySelectorAll('.mo-del').forEach(btn => btn.addEventListener('click', () => deleteMovementOverview(Number(btn.dataset.moDel), btn)));
+      } catch (err) {
+        console.error(err);
+        box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 連線失敗，請檢查網路後再試一次</div>`;
+      }
+    }
+    async function deleteMovementOverview(i, btn) {
+      const m = moRows[i];
+      if (!m || !moCanUse()) return false;
+      if (!syncNowOnline()) {
+        showInvToast('❌ 刪除需要網路，請連線後再試', 'error');
+        return false;
+      }
+      const when = invFmtTime(m.time);
+      const doc = m.doc_no ? `\n單據編號：${m.doc_no}` : '';
+      const msg = `確定要刪除這筆出入庫紀錄嗎？\n${when}\n料號：${m.part_no || '—'}\n名稱：${m.name || '—'}\n${moTypeText(m)}　數量 ${m.qty}${doc}\n\n庫存是由出入庫紀錄加總出來的，刪除後這個料號的庫存會跟著改變，而且無法復原。`;
+      if (!(await uiConfirm(msg, { danger: true, title: '刪除出入庫紀錄' }))) return false;
+      try {
+        const res = await withBusy(btn, () => invApiPost({
+          action: 'deleteMovement',
+          password: authPassword,
+          doc_no: m.doc_no || '',
+          row: m.row,
+          part_no: m.part_no || '',
+          time: m.time || ''
+        }));
+        if (!res) return false;
+        if (res.status === 'success') {
+          showToast(res.message || '已刪除', true);
+          await loadMovementOverview();
+          if (typeof invTodayMaybeReload === 'function') invTodayMaybeReload();
+          return true;
+        }
+        if (!handleAuthError(res)) showInvToast('❌ ' + (res.message || '刪除失敗'), 'error');
+        return false;
+      } catch (err) {
+        console.error(err);
+        showInvToast('❌ 連線失敗，刪除沒有送出。請連線後再試', 'error');
+        return false;
+      }
     }
 
     // ---------- 庫存異動查詢 ----------
@@ -4391,8 +4551,8 @@
     function renderHandlerModalList() {
       const box = document.getElementById('handlerListBox');
       if (!box) return;
-      const canAdd = authRole === 'A';
-      const isAdmin = authRole === 'A';
+      const canAdd = authRole === 'A' || authRole === 'B';
+      const isAdmin = authRole === 'A' || authRole === 'B';
       document.getElementById('handlerAddRow').classList.toggle('hidden', !canAdd);
       box.innerHTML = '';
       if (!invHandlers.length) {
@@ -4430,9 +4590,9 @@
       const name = input.value.trim();
       if (!name) { uiAlert('請輸入名字！'); input.focus(); return; }
       if (name.length > HANDLER_MAX_LEN) { uiAlert('名字最多 ' + HANDLER_MAX_LEN + ' 個字！'); input.focus(); return; }
-      if (authRole !== 'A' || !authPassword) {
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) {
         loginCallback = () => { openHandlerModal(); };
-        openLoginModal('新增經手人需要管理員密碼');
+        openLoginModal('新增經手人需要登入');
         return;
       }
       const btn = document.getElementById('handlerBtnAdd');
@@ -4459,7 +4619,7 @@
 
     // 刪除名字：只有管理員（後端會再檢查密碼）
     async function removeHandlerName(name, btn) {
-      if (authRole !== 'A' || !authPassword) { uiAlert('只有管理員可以刪除名單裡的名字。'); return; }
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) { uiAlert('請先登入才能刪除名單裡的名字。'); return; }
       if (!(await uiConfirm(`確定要把「${name}」從經手人名單刪除嗎？\n（已經記錄的異動不會受影響）`, { danger: true }))) return;
       if (btn) { btn.disabled = true; btn.innerText = '處理中…'; }
       try {
@@ -4854,7 +5014,7 @@
           if (opts.numCols && opts.numCols.includes(i)) cls += ' text-right';
           if (opts.nameCol === i) cls += ' text-gray-400';
           if (r.empty && i >= 3) return `<td class="${cls}"></td>`;
-          if (i === 0 && r.edit && authRole === 'A') {
+          if (i === 0 && r.edit && (authRole === 'A' || authRole === 'B')) {
             return `<td class="${cls}"><button type="button" class="wo-edit-dw bg-transparent border-0 p-0 m-0 font-mono font-semibold text-inherit cursor-pointer hover:underline" title="點一下編輯這個圖號" data-brand="${invEsc(r.edit.brand)}" data-drawing="${invEsc(r.edit.drawing)}">${show(c)}</button></td>`;
           }
           return `<td class="${cls}">${show(c)}</td>`;
@@ -4872,17 +5032,17 @@
     // 找不到的圖號：管理員可點進去圖號管理直接新增
     let dwFromWorkOrder = false;
     function openDwForMissing(brand, drawing) {
-      if (authRole !== 'A') return;
+      if (authRole !== 'A' && authRole !== 'B') return;
       dwFromWorkOrder = true;
       openDwModal({ brand, drawing });
     }
     function openDwForEdit(brand, drawing) {
-      if (authRole !== 'A') return;
+      if (authRole !== 'A' && authRole !== 'B') return;
       dwFromWorkOrder = true;
       openDwModal({ brand, drawing, load: true });
     }
     function woMissingChip(x) {
-      const canAdd = authRole === 'A';
+      const canAdd = authRole === 'A' || authRole === 'B';
       const el = document.createElement(canAdd ? 'button' : 'span');
       if (canAdd) el.type = 'button';
       el.className = 'px-2 py-1 rounded-md bg-red-950/80 border border-red-700/60 text-red-300 text-sm' + (canAdd ? ' underline cursor-pointer' : '');
@@ -4966,7 +5126,7 @@
       wrap.innerHTML = d.details.map(g => {
         const by = {};
         g.lines.forEach(l => { if (!by[l.position]) by[l.position] = l; });
-        return woCardHTML(g.drawing, g.qty, by, authRole === 'A' ? { brand: g.company } : null);
+        return woCardHTML(g.drawing, g.qty, by, (authRole === 'A' || authRole === 'B') ? { brand: g.company } : null);
       }).join('');
       wrap.querySelectorAll('.wo-edit-dw').forEach(el => {
         el.addEventListener('click', () => openDwForEdit(el.dataset.brand, el.dataset.drawing));
@@ -5046,6 +5206,17 @@
       const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
       const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
       return { from: today, to: `${ny}-${p(nm)}-${p(Math.min(d, last))}` };
+    }
+    // 紀錄頁快捷區間：近三個月／六個月／一年＝含本月往前 N 個月的 1 號 ～ 今天（算法跟分析頁「近 6／12 個月」一樣）
+    function setWlPreset(n) {
+      const today = woToday();
+      const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+      const p = v => String(v).padStart(2, '0');
+      let fy = y, fm = m - (n - 1);
+      while (fm < 1) { fm += 12; fy--; }
+      document.getElementById('wlFrom').value = `${fy}-${p(fm)}-01`;
+      document.getElementById('wlTo').value = today;
+      loadWorkOrderLog();
     }
     // 尺寸統一寫法（跟後端 wl_normSize_ 一樣）：全形轉半形、去空白和後面的 #N、+→鐵、/→偏、鐵／偏只留一個
     function woNormSize(v) {
@@ -5193,7 +5364,7 @@
     function optList() { return optType === '品牌' ? woCompanies.slice() : woOrderNames.slice(); }
     function optClean(v) { return optType === '品牌' ? woCleanBrand(v) : woCleanOrderName(v); }
     async function openOptModal(type) {
-      if (authRole !== 'A' || !authPassword) { openLoginModal('管理' + type + '需要管理員密碼'); return; }
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) { openLoginModal('管理' + type + '需要登入'); return; }
       optType = type;
       document.getElementById('optTitle').textContent = '管理' + type;
       const inp = document.getElementById('optNewName');
@@ -5606,7 +5777,7 @@
         openLoginModal('儲存工作單需要登入');
         return;
       }
-      if (woEditing && authRole !== 'A') { woEndEdit(); return; } // 編輯（覆蓋）只有管理員
+      if (woEditing && authRole !== 'A' && authRole !== 'B') { woEndEdit(); return; } // 編輯（覆蓋）：管理員、倉庫人員
       if (!woCurrentSaveItems().length) { showInvToast('請先產生工作單', 'warn'); return; }
       { const rd = readWoItems(); if (rd.bad) { woShowBadRow(rd.bad); return; } }
       if (woDirty) { showInvToast('輸入改過了，請先重新按「產生工作單」', 'warn'); return; }
@@ -5670,13 +5841,13 @@
     function woApplyRoleTabs() {
       const btn = document.getElementById('woTabBtnForm');
       if (!btn) return;
-      const isAdmin = authRole === 'A';
-      if (!isAdmin && woEditing) woEndEdit(); // 不是管理員就不能編輯
+      const isAdmin = authRole === 'A' || authRole === 'B'; // v48：統計、分析也給倉庫人員
+      if (!isAdmin && woEditing) woEndEdit(); // 未登入就不能編輯
       btn.classList.toggle('hidden', authRole !== 'A' && authRole !== 'B'); // 建立工作單：管理員、倉庫人員
       ['woTabBtnStats', 'woTabBtnAnalysis'].forEach(id => document.getElementById(id).classList.toggle('hidden', !isAdmin));
       const view = document.getElementById('viewWorkOrder');
       if (!isAdmin) {
-        ['wsResult', 'waResult'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; }); // 換成非管理員就清掉統計、分析的內容
+        ['wsResult', 'waResult'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; }); // 換成未登入就清掉統計、分析的內容
         const onAdminTab = ['woBoxStats', 'woBoxAnalysis'].some(id => !document.getElementById(id).classList.contains('hidden'));
         if (onAdminTab) switchWoTab('log', view.classList.contains('hidden'));
       }
@@ -5686,7 +5857,7 @@
     function rdIsRendered(id) { const el = document.getElementById(id); return !!(el && el.childElementCount); }
     function switchWoTab(tab, noLoad) {
       if (!noLoad) uiSaveState('woTab', tab);
-      if (WO_ADMIN_TABS.includes(tab) && authRole !== 'A') tab = 'log'; // 統計、分析只給管理員
+      if (WO_ADMIN_TABS.includes(tab) && authRole !== 'A' && authRole !== 'B') tab = 'log'; // 統計、分析：管理員、倉庫人員
       const map = { form: ['woBoxForm', 'woTabBtnForm'], log: ['woBoxLog', 'woTabBtnLog'], stats: ['woBoxStats', 'woTabBtnStats'], analysis: ['woBoxAnalysis', 'woTabBtnAnalysis'] };
       const defaultBtnClass = 'px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition';
       const activeBtnClass = 'px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition';
@@ -5694,7 +5865,7 @@
         document.getElementById(map[k][0]).classList.toggle('hidden', k !== tab);
         document.getElementById(map[k][1]).className = k === tab ? activeBtnClass : defaultBtnClass;
       });
-      WO_ADMIN_TABS.forEach(k => document.getElementById(map[k][1]).classList.toggle('hidden', authRole !== 'A')); // className 重設後再隱藏一次
+      WO_ADMIN_TABS.forEach(k => document.getElementById(map[k][1]).classList.toggle('hidden', authRole !== 'A' && authRole !== 'B')); // className 重設後再隱藏一次
       if (noLoad) return;
       if (tab === 'log' && !document.getElementById('wlResult').childElementCount) loadWorkOrderLog();
       if (tab === 'stats' && !document.getElementById('wsResult').childElementCount) loadWorkOrderStats();
@@ -5807,7 +5978,7 @@
         const shownTotal = filtering ? sumQty(items) : o.total;
         const dwCount = groups.filter(g => g.drawing_no).length;
         // 編輯：只給管理員；每一列都有圖號（v35 之後存的）才能帶回工作單
-        const canEdit = authRole === 'A' && allItems.length > 0 && allItems.every(it => it.drawing_no);
+        const canEdit = (authRole === 'A' || authRole === 'B') && allItems.length > 0 && allItems.every(it => it.drawing_no);
         const summary = (filtering ? '符合 ' : '') + (hasDw ? `${dwCount} 個圖號、` : '') + `${sizeSum.length} 種尺寸，共 ${shownTotal} 個`;
         // 有位置的圖號（v36 之後存的）用卡片，跟工作單「各圖號明細」卡片一樣；舊資料沒有位置照原本的表格（同尺寸合併）
         const groupHTML = groups.map(g => {
@@ -5842,7 +6013,7 @@
                 </div>` : ''}
                 <button type="button" class="wl-copy bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 text-sm font-semibold px-3 py-1.5 rounded-lg border border-gray-700 transition" title="複製目前顯示的內容，可以直接貼到 Excel">複製</button>
                 ${canEdit ? '<button type="button" class="wl-edit bg-gray-800 hover:bg-gray-700 text-gray-100 text-sm font-semibold px-3 py-1.5 rounded-lg border border-blue-600 transition" title="把整張單帶回工作單頁編輯，儲存會覆蓋這張">編輯</button>' : ''}
-                ${authRole === 'A' ? '<button type="button" class="wl-del bg-red-600 hover:bg-red-500 text-gray-100 text-sm font-semibold px-3 py-1.5 rounded-lg transition shadow-md shadow-red-600/30">刪除整張</button>' : ''}
+                ${(authRole === 'A' || authRole === 'B') ? '<button type="button" class="wl-del bg-red-600 hover:bg-red-500 text-gray-100 text-sm font-semibold px-3 py-1.5 rounded-lg transition shadow-md shadow-red-600/30">刪除整張</button>' : ''}
               </div>
             </div>
             ${hasDw ? `<div class="wl-pane-dw space-y-3">${groupHTML}</div><div class="wl-pane-sum hidden">${sizeTable(sizeSum)}</div>` : `<div class="wl-pane-sum">${sizeTable(items)}</div>`}
@@ -5976,7 +6147,7 @@
       return !!woLastResult || [...document.querySelectorAll('#woRows .wo-line')].some(i => i.value.trim());
     }
     async function editWorkOrderLog(o, btn) {
-      if (authRole !== 'A' || !authPassword) return;
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) return;
       const dws = wlOrderDrawings(o);
       if (!dws.length || !(o.items || []).every(it => it.drawing_no)) { showInvToast('這張是舊資料（沒有圖號），不能編輯', 'warn'); return; }
       if (woEditing && woEditing.order_id === o.order_id) { switchWoTab('form'); return; }
@@ -6115,7 +6286,7 @@
       });
       // 編輯（覆蓋）只有管理員：不是管理員就當一般新單
       const e = d.editing;
-      if (e && authRole === 'A' && e.order_id) {
+      if (e && (authRole === 'A' || authRole === 'B') && e.order_id) {
         woEditing = { order_id: String(e.order_id), date: String(e.date || ''), order_name: String(e.order_name || '') };
         woShowEditBanner();
       }
@@ -6137,7 +6308,7 @@
       waClear();
     }
     async function deleteWorkOrderLog(o, sizeCount, btn) {
-      if (authRole !== 'A') return;
+      if (authRole !== 'A' && authRole !== 'B') return;
       const n = sizeCount || (Array.isArray(o.items) ? o.items.length : 0);
       if (!(await uiConfirm(`確定要刪除 ${o.date}「${o.order_name}」這整張單嗎？會連同單裡全部 ${n} 種尺寸（共 ${o.total} 個）一起刪除。24 小時內可以在紀錄下方的「已刪除（可還原）」還原，超過 24 小時就會真的刪掉。`, { danger: true }))) return;
       const r = await withBusy(btn, () => wlPost({ action: 'deleteWorkOrder', order_id: o.order_id }, null, () => deleteWorkOrderLog(o, sizeCount, btn)));
@@ -6156,7 +6327,7 @@
       return `剩 ${Math.floor(m / 60)} 小時${m % 60 ? ` ${m % 60} 分` : ''}`;
     }
     function wlAppendDeleted(box) {
-      const list = authRole === 'A' && wlLastOrders && Array.isArray(wlLastOrders.deleted) ? wlLastOrders.deleted : [];
+      const list = (authRole === 'A' || authRole === 'B') && wlLastOrders && Array.isArray(wlLastOrders.deleted) ? wlLastOrders.deleted : [];
       if (!list.length) return;
       const passed = Date.now() - (wlLastOrders.at || Date.now());
       const sec = document.createElement('section');
@@ -6175,7 +6346,7 @@
       box.appendChild(sec);
     }
     async function restoreWorkOrderLog(o, btn) {
-      if (authRole !== 'A' || !o) return;
+      if ((authRole !== 'A' && authRole !== 'B') || !o) return;
       const r = await withBusy(btn, () => wlPost({ action: 'restoreWorkOrder', order_id: o.order_id }, null, () => restoreWorkOrderLog(o, btn)));
       if (!r) return;
       showToast(`已還原「${o.order_name}」`, true);
@@ -6696,7 +6867,7 @@
     }
 
     function openDwModal(prefill) {
-      if (authRole !== 'A') return;
+      if (authRole !== 'A' && authRole !== 'B') return;
       if (!dwBound) {
         dwBound = true;
         const hint = document.getElementById('dwIdHint');
@@ -6750,7 +6921,7 @@
       setDwBadge('error', old ? '後端還沒更新圖號管理功能' : ((r && r.message) || '失敗'));
     }
     async function dwPost(payload) {
-      if (authRole !== 'A' || !authPassword) { openLoginModal('圖號管理需要管理員密碼'); return null; }
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) { openLoginModal('圖號管理需要登入'); return null; }
       if (dwBusy) return null;
       dwBusy = true;
       try {
@@ -6869,13 +7040,27 @@
         return `<span${tip} class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono ${compact ? 'text-xs' : 'text-sm'} ${RD_CLS[st]}">${invEsc(r.date)}${compact ? '' : `<span class="font-sans text-xs opacity-80">${invEsc(rdLabel(r.date, today))}</span>`}</span>`;
       }).join('')}</span>`;
     }
-    // 配件查詢卡片：有回廠日期才顯示這一塊；canAdd（管理員、倉庫）時一律顯示，右邊有「新增」
+    // 清單「回廠日期」欄：點日期＝新增；有日期時旁邊有「刪除」（管理員、倉庫）
+    function rdListCellHTML(list, canWrite, partNo) {
+      const chips = rdChipsHTML(list, true) || '<span class="text-gray-500 px-1">-</span>';
+      if (!canWrite || !partNo) return chips || '-';
+      const has = Array.isArray(list) && list.length;
+      return `<span class="inline-flex flex-wrap items-center gap-1.5">
+        <button type="button" data-act="rd" title="點一下新增回廠日期" class="inline-flex items-center hover:opacity-80">${chips}</button>
+        ${has ? '<button type="button" data-act="rd-del" class="rd-del bg-red-600 hover:bg-red-500 text-gray-100 text-xs font-semibold px-2.5 py-1 rounded-md transition">刪除</button>' : ''}
+      </span>`;
+    }
+    // 配件查詢卡片：有回廠日期才顯示這一塊；canAdd（管理員、倉庫）時一律顯示，右邊有「新增」，有日期時再顯示「刪除」
     function rdCardBlock(list, canAdd) {
       const has = Array.isArray(list) && list.length;
       if (!has && !canAdd) return '';
       const notes = has ? list.filter(r => r.notes).map(r => `${invEsc(r.date)}：${invEsc(r.notes)}`).join('、') : '';
+      const btns = canAdd ? `<div class="flex items-center gap-2 shrink-0">
+              <button type="button" data-act="rd" class="bg-green-600 hover:bg-green-500 text-gray-100 text-sm font-semibold px-3 py-1 rounded-md transition">新增</button>
+              ${has ? '<button type="button" data-act="rd-del" class="bg-red-600 hover:bg-red-500 text-gray-100 text-sm font-semibold px-3 py-1 rounded-md transition">刪除</button>' : ''}
+            </div>` : '';
       return `<div class="bg-gray-950 p-3 rounded border border-gray-800 space-y-1.5 text-xl text-gray-400">
-            <div class="flex items-center justify-between gap-2"><p><strong>回廠日期：</strong></p>${canAdd ? `<button type="button" data-act="rd" class="bg-green-600 hover:bg-green-500 text-gray-100 text-sm font-semibold px-3 py-1 rounded-md transition">新增</button>` : ''}</div>
+            <div class="flex items-center justify-between gap-2"><p><strong>回廠日期：</strong></p>${btns}</div>
             ${has ? rdChipsHTML(list) : '<p class="text-gray-500">-</p>'}
             ${notes ? `<p class="text-sm text-gray-500">${notes}</p>` : ''}
           </div>`;
@@ -6992,26 +7177,27 @@
       setTimeout(() => { const dt = ov.querySelector('#rdqDate'); if (dt) dt.focus({ preventScroll: true }); }, 30);
     }
     // 新增成功後：重新讀這個料號的回廠日期，只更新畫面上那一張卡片／那一列（不重畫整個結果、不動捲動位置）
-    async function rdRefreshPartDates(partNo, added) {
+    async function rdRefreshPartDates(partNo, added, removedId) {
       let list = null;
       try {
         const r = await invApiGet({ action: 'searchBarcode', code: partNo });
         if (r && r.status === 'success' && r.data && r.data.part_no === partNo && Array.isArray(r.data.return_dates)) list = r.data.return_dates;
       } catch (e) { console.error(e); }
       const items = (lastResultList || []).filter(x => x && x.part_no === partNo);
-      if (!list) { // 讀不到就在本機補上剛剛新增的那筆
+      if (!list) { // 讀不到就在本機補上剛剛新增的那筆，或拿掉剛刪的那筆
         const cur = items[0] && Array.isArray(items[0].return_dates) ? items[0].return_dates.slice() : [];
-        cur.push({ date: added.date, notes: added.notes });
-        cur.sort((a, b) => String(a.date).localeCompare(String(b.date)));
-        list = cur;
+        if (removedId) list = cur.filter(x => x && x.id !== removedId);
+        else if (added) {
+          cur.push({ date: added.date, notes: added.notes });
+          cur.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+          list = cur;
+        } else list = cur;
       }
       items.forEach(x => { x.return_dates = list; });
       const canAdd = authRole === 'A' || authRole === 'B';
       const sel = `[data-part-no="${CSS.escape(partNo)}"]`;
       document.querySelectorAll('#resultContainer div' + sel + ' [data-rd-slot]').forEach(slot => { slot.innerHTML = rdCardBlock(list, canAdd); });
-      document.querySelectorAll('#resultContainer tr' + sel + ' [data-act="rd"]').forEach(b => {
-        b.innerHTML = rdChipsHTML(list, true) || '<span class="text-gray-500 px-1">-</span>';
-      });
+      document.querySelectorAll('#resultContainer tr' + sel + ' [data-rd-cell]').forEach(td => { td.innerHTML = rdListCellHTML(list, canAdd, partNo); });
     }
 
     let rdBusy = false;
@@ -7096,17 +7282,69 @@
       uiSortable(wrap.querySelector('table'));
       box.appendChild(wrap);
     }
-    async function deleteReturnDate(r, btn) {
-      if (!r || (authRole !== 'A' && authRole !== 'B') || !authPassword) return;
-      if (!(await uiConfirm(`確定要刪除 ${r.part_no} 的回廠日期 ${r.return_date} 嗎？刪除後無法復原。`, { danger: true }))) return;
+    // 多筆回廠日期時：先選要刪哪一筆，再走同一道確認
+    function rdOpenDeleteModal(part) {
+      if (rdQuickClose) rdQuickClose();
+      const prevFocus = document.activeElement;
+      const list = Array.isArray(part.return_dates) ? part.return_dates : [];
+      const ov = document.createElement('div');
+      ov.id = 'rdDeleteModal';
+      ov.className = 'fixed inset-0 z-[85] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      ov.innerHTML = `
+        <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl">
+          <h3 class="text-base font-bold text-gray-100">刪除回廠日期</h3>
+          <div class="rounded-lg border border-gray-800 bg-gray-950 px-3 py-2 text-sm">
+            <p><span class="font-mono font-semibold text-gray-100">${invEsc(part.part_no)}</span>${part.name ? `　<span class="text-gray-300">${invEsc(part.name)}</span>` : ''}</p>
+          </div>
+          <ul class="space-y-2">${list.map((r, i) => `<li class="flex items-center justify-between gap-2">
+            <span class="font-mono text-sm text-gray-200">${invEsc(r.date || '')}${r.notes ? `<span class="ml-2 font-sans text-xs text-gray-500">${invEsc(r.notes)}</span>` : ''}</span>
+            <button type="button" data-i="${i}" class="rd-pick-del bg-red-600 hover:bg-red-500 text-gray-100 text-xs font-semibold px-2.5 py-1 rounded-md transition">刪除</button>
+          </li>`).join('')}</ul>
+          <div class="flex justify-end pt-1">
+            <button type="button" class="rdq-cancel bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-4 py-2 rounded-lg border border-gray-700 transition text-sm">關閉</button>
+          </div>
+        </div>`;
+      const close = () => {
+        if (!ov.isConnected) return;
+        document.removeEventListener('keydown', onKey, true);
+        ov.remove();
+        rdQuickClose = null;
+        try { if (prevFocus && prevFocus.focus && prevFocus.isConnected) prevFocus.focus({ preventScroll: true }); } catch (e) {}
+      };
+      const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+      ov.addEventListener('click', e => { if (e.target === ov) close(); });
+      ov.querySelector('.rdq-cancel').onclick = close;
+      ov.querySelectorAll('.rd-pick-del').forEach(b => b.addEventListener('click', async () => {
+        const item = list[Number(b.dataset.i)];
+        if (!item) return;
+        const ok = await deleteReturnDate(item, b, part.part_no);
+        if (ok) close();
+      }));
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(ov);
+      rdQuickClose = close;
+    }
+    async function deleteReturnDate(r, btn, partNo) {
+      if (!r || (authRole !== 'A' && authRole !== 'B') || !authPassword) return false;
+      const date = r.return_date || r.date;
+      const pn = r.part_no || partNo;
+      if (!(await uiConfirm(`確定要刪除 ${pn} 的回廠日期 ${date} 嗎？刪除後無法復原。`, { danger: true }))) return false;
       try {
         const res = await withBusy(btn, () => invApiPost({ action: 'deleteReturnDate', password: authPassword, id: r.id }));
         if (!res) return;
-        if (res.status === 'success') { showToast('已刪除', true); loadReturnDates(); }
-        else if (!handleAuthError(res)) showInvToast('❌ ' + (res.message || '刪除失敗'), 'error');
+        if (res.status === 'success') {
+          showToast('已刪除', true);
+          loadReturnDates();
+          if (pn) await rdRefreshPartDates(pn, null, r.id);
+          return true;
+        } else if (!handleAuthError(res)) showInvToast('❌ ' + (res.message || '刪除失敗'), 'error');
+        return false;
       } catch (err) {
         console.error(err);
         showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
+        return false;
       }
     }
 
