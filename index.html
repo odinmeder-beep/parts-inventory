@@ -333,7 +333,6 @@
         </div>
         <div class="flex flex-wrap bg-gray-900 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1">
           <button id="invTabBtnScan" onclick="switchInvTab('scan')" class="px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition">出入庫</button>
-          <button id="invTabBtnToday" onclick="switchInvTab('today')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">今日異動</button>
           <button id="invTabBtnOverview" onclick="switchInvTab('overview')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">出入庫總覽</button>
           <button id="invTabBtnLookup" onclick="switchInvTab('lookup')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">庫存異動查詢</button>
           <button id="invTabBtnLow" onclick="switchInvTab('low')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">低庫存清單</button>
@@ -475,16 +474,11 @@
         </div>
       </div>
 
-      <!-- 🌟 子頁 2：庫存異動查詢 -->
-      <!-- 🌟 子頁：今日庫存異動（只讀） -->
-      <div id="invBoxToday" class="hidden space-y-2">
-        <div id="invTodayResult" class="space-y-2"></div>
-      </div>
-
-      <!-- 🌟 子頁：出入庫總覽（管理員、倉庫人員；可刪除一筆異動） -->
+      <!-- 🌟 子頁：出入庫總覽（管理員、倉庫人員；含今日異動，可刪除一筆） -->
       <div id="invBoxOverview" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="flex flex-wrap gap-2 text-xs font-semibold">
+            <button type="button" onclick="setMoPreset('today')" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">今天</button>
             <button type="button" onclick="setMoPreset(3)" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">近三個月</button>
             <button type="button" onclick="setMoPreset(6)" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">六個月</button>
             <button type="button" onclick="setMoPreset(12)" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">一年</button>
@@ -1243,7 +1237,7 @@
         if (['search', 'inventory', 'workorder'].includes(o.view)) switchView(o.view);
         const cur = ['search', 'inventory', 'workorder'].find(k => !document.getElementById({ search: 'viewSearch', inventory: 'viewInventory', workorder: 'viewWorkOrder' }[k]).classList.contains('hidden'));
         if (cur === 'workorder' && ['form', 'log', 'stats', 'analysis'].includes(o.woTab)) switchWoTab(o.woTab);
-        if (cur === 'inventory' && ['scan', 'today', 'overview', 'lookup', 'low', 'rd'].includes(o.invTab)) switchInvTab(o.invTab);
+        if (cur === 'inventory' && ['scan', 'today', 'overview', 'lookup', 'low', 'rd'].includes(o.invTab)) switchInvTab(o.invTab === 'today' ? 'overview' : o.invTab);
       } catch (e) { console.error(e); }
       uiRestoring = false;
     }
@@ -3209,9 +3203,10 @@
     }
 
     function switchInvTab(tab) {
+      if (tab === 'today') tab = 'overview'; // v49：今日異動已併入出入庫總覽
       uiSaveState('invTab', tab);
       if (authRole !== 'A' && authRole !== 'B') tab = 'rd'; // 未登入不能進其他出入庫分頁
-      const map = { scan: ['invBoxScan', 'invTabBtnScan'], today: ['invBoxToday', 'invTabBtnToday'], overview: ['invBoxOverview', 'invTabBtnOverview'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
+      const map = { scan: ['invBoxScan', 'invTabBtnScan'], overview: ['invBoxOverview', 'invTabBtnOverview'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
       const defaultBtnClass = "px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition";
       const activeBtnClass = "px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition";
       Object.keys(map).forEach(k => {
@@ -3220,7 +3215,6 @@
       });
       if (tab !== 'scan') stopInvScanner();
       if (tab === 'low') loadLowStock();
-      if (tab === 'today') loadTodayMovements();
       if (tab === 'overview') loadMovementOverview();
       if (tab === 'rd') initReturns();
       invApplyRoleTabs();
@@ -3228,7 +3222,7 @@
 
     // 出入庫分頁：管理員、倉庫人員都看得到（緊急暫停不在這裡）
     function invApplyRoleTabs() {
-      ['invTabBtnScan', 'invTabBtnToday', 'invTabBtnOverview', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
+      ['invTabBtnScan', 'invTabBtnOverview', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.classList.toggle('hidden', authRole !== 'A' && authRole !== 'B');
       });
@@ -3531,7 +3525,7 @@
       }
       syncFlushing = false;
       syncRenderBanner();
-      if (typeof invTodayMaybeReload === 'function') invTodayMaybeReload(); // v47：同步完成後自動更新今日異動清單
+      if (typeof moMaybeReload === 'function') moMaybeReload(); // v49：同步完成後自動更新出入庫總覽（含今日待同步）
       if (syncQueue.some(syncCanSend) && syncNowOnline()) setTimeout(syncFlush, 200);
     }
     async function syncSendOrQueue(kind, payload, label, extra) {
@@ -4112,7 +4106,7 @@
       wrap.classList.remove('hidden');
     }
 
-    // ---------- v46：今日庫存異動（台北時間今天；含待同步） ----------
+    // ---------- 出入庫時間與類型標籤 ----------
     function invTaipeiTodayKey(ms) {
       try {
         return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms == null ? new Date() : new Date(ms));
@@ -4124,10 +4118,10 @@
     }
     function invTypeLabel(type) { return type === '盤點調整' ? '盤點' : (type || ''); }
     function invRoleLabel(role) { return ({ A: '管理員', B: '倉庫人員', C: '現場人員' })[role] || (role || '—'); }
-    function invTodayPendingRows(today) {
+    function moPendingRows(from, to, keyword) {
+      const kw = String(keyword || '').replace(/\s+/g, '').toLowerCase();
       return (typeof syncQueue !== 'undefined' ? syncQueue : []).filter(it =>
         it && it.kind === 'addMovement' && (it.status === 'pending' || it.status === 'sending')
-        && invTaipeiTodayKey(it.created_at) === today
       ).map(it => {
         const p = it.payload || {};
         return {
@@ -4140,90 +4134,28 @@
           stock_after: null,
           handler: p.handler || '',
           note: p.note || '',
+          doc_no: p.request_id || '',
           role: it.role || authRole || '',
           pending: true
         };
+      }).filter(m => {
+        const day = invTaipeiTodayKey(m.time);
+        if (from && (!day || day < from)) return false;
+        if (to && (!day || day > to)) return false;
+        if (kw) {
+          const hay = (String(m.part_no) + ' ' + String(m.name) + ' ' + String(m.doc_no || '')).replace(/\s+/g, '').toLowerCase();
+          if (hay.indexOf(kw) === -1) return false;
+        }
+        return true;
       });
     }
-    function invTodayRowHtml(m) {
-      const pending = !!m.pending;
-      const delta = m.delta === null || m.delta === undefined || m.delta === '' ? null : Number(m.delta);
-      const deltaTxt = delta === null || isNaN(delta) ? '—' : ((delta > 0 ? '+' : '') + delta);
-      const deltaCls = delta > 0 ? 'text-green-400' : delta < 0 ? 'text-red-400' : 'text-gray-300';
-      const stock = (m.stock_after === 0 || m.stock_after) ? m.stock_after : '—';
-      return `
-        <div class="bg-gray-900 border ${pending ? 'border-amber-700/60' : 'border-gray-800'} rounded-xl px-4 py-3 space-y-1 shadow-sm">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-xs text-gray-500 font-mono">${invEsc(invFmtTime(m.time))}${pending ? ' <span class="text-amber-300 font-semibold">待同步</span>' : ''}</p>
-              <p class="font-mono font-semibold text-gray-100 text-lg leading-tight mt-0.5">${invEsc(m.part_no || '—')}</p>
-              <p class="text-gray-300 truncate">${invEsc(m.name || '—')}</p>
-            </div>
-            <div class="text-right whitespace-nowrap">
-              <p class="font-semibold text-gray-100">${invEsc(invTypeLabel(m.type))}</p>
-              <p class="font-mono font-extrabold text-xl ${deltaCls}">${invEsc(deltaTxt)}</p>
-              <p class="text-xs text-gray-500">結存 ${invEsc(stock)}</p>
-            </div>
-          </div>
-          <p class="text-xs text-gray-500">${invEsc(invRoleLabel(m.role))}${m.handler ? ' ／ ' + invEsc(m.handler) : ''}${m.note ? ' ／ ' + invEsc(m.note) : ''}</p>
-        </div>`;
-    }
-    function invTodayTabOpen() {
-      const box = document.getElementById('invBoxToday');
-      return !!(box && !box.classList.contains('hidden') && !document.getElementById('viewInventory').classList.contains('hidden'));
-    }
-    function invTodayMaybeReload() {
-      if (invTodayTabOpen() && typeof loadTodayMovements === 'function') loadTodayMovements();
-    }
-    async function loadTodayMovements() {
-      const box = document.getElementById('invTodayResult');
-      if (!box) return;
-      const today = invTaipeiTodayKey();
-      box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>讀取中…</p></div>`;
-      let serverList = [];
-      let stale = false;
-      try {
-        const result = await invApiPost({ action: 'getTodayMovements', password: authPassword });
-        if (handleAuthError(result)) {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 請先登入</div>`;
-          return;
-        }
-        if (result.status !== 'success') {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ ${invEsc(result.message || '讀取失敗')}</div>`;
-          return;
-        }
-        const d = result.data || {};
-        serverList = Array.isArray(d.movements) ? d.movements.slice() : [];
-        if (typeof syncCachePut === 'function') syncCachePut('getTodayMovements', result);
-        if (typeof syncMarkReadFresh === 'function') syncMarkReadFresh();
-      } catch (err) {
-        console.error(err);
-        stale = true;
-        const hit = typeof syncCacheGet === 'function' ? syncCacheGet('getTodayMovements') : null;
-        const d = hit && hit.data && hit.data.data ? hit.data.data : (hit && hit.data);
-        if (d && Array.isArray(d.movements)) {
-          serverList = d.movements.slice();
-          if (typeof syncMarkReadStale === 'function') syncMarkReadStale(hit.at);
-        }
-      }
-      const pending = invTodayPendingRows(today);
-      const rows = pending.concat(serverList);
-      rows.sort((a, b) => String(b.time).localeCompare(String(a.time)));
-      if (!rows.length) {
-        box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">今天還沒有庫存異動</div>`;
-        return;
-      }
-      const staleNote = stale ? '<p class="text-xs text-amber-300 mb-2">非即時資料</p>' : '';
-      box.innerHTML = staleNote + rows.map(invTodayRowHtml).join('');
-    }
 
-
-    // ---------- v48：出入庫總覽（管理員、倉庫人員） ----------
+    // ---------- v49：出入庫總覽（含今日異動；管理員、倉庫人員） ----------
     let moRows = [];
-    let moPresetReady = false;
     function moCanUse() { return (authRole === 'A' || authRole === 'B') && !!authPassword; }
     function moPresetRange(n) {
-      const today = woToday();
+      const today = invTaipeiTodayKey();
+      if (n === 'today') return { from: today, to: today };
       const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
       const p = v => String(v).padStart(2, '0');
       let fy = y, fm = m - (n - 1);
@@ -4242,17 +4174,23 @@
       if (m.type === '進貨' || m.type === '退貨') return label + '（入）';
       return label;
     }
+    function moIsTodayRange(from, to) {
+      const today = invTaipeiTodayKey();
+      return from === today && to === today;
+    }
     function moRowHtml(m, i) {
+      const pending = !!m.pending;
       const delta = m.delta === null || m.delta === undefined || m.delta === '' ? null : Number(m.delta);
       const deltaTxt = delta === null || isNaN(delta) ? '—' : ((delta > 0 ? '+' : '') + delta);
       const deltaCls = delta > 0 ? 'text-green-400' : delta < 0 ? 'text-red-400' : 'text-gray-300';
       const stock = (m.stock_after === 0 || m.stock_after) ? m.stock_after : '—';
       const doc = m.doc_no ? invEsc(m.doc_no) : '—';
+      const delBtn = pending ? '' : `<button type="button" data-mo-del="${i}" class="mo-del shrink-0 bg-red-950/50 hover:bg-red-900/60 text-red-300 hover:text-red-200 border border-red-800/60 font-semibold px-3 py-1.5 rounded-lg text-xs transition">刪除</button>`;
       return `
-        <div class="bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 space-y-2 shadow-sm">
+        <div class="bg-gray-900 border ${pending ? 'border-amber-700/60' : 'border-gray-800'} rounded-xl px-4 py-3 space-y-2 shadow-sm">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <p class="text-xs text-gray-500 font-mono">${invEsc(invFmtTime(m.time))}</p>
+              <p class="text-xs text-gray-500 font-mono">${invEsc(invFmtTime(m.time))}${pending ? ' <span class="text-amber-300 font-semibold">待同步</span>' : ''}</p>
               <p class="font-mono font-semibold text-gray-100 text-lg leading-tight mt-0.5 break-all">${invEsc(m.part_no || '—')}</p>
               <p class="text-gray-300 break-words">${invEsc(m.name || '—')}</p>
             </div>
@@ -4265,9 +4203,16 @@
           <p class="text-xs text-gray-500 break-all">單據 ${doc}</p>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="text-xs text-gray-500">${invEsc(invRoleLabel(m.role))}${m.handler ? ' ／ ' + invEsc(m.handler) : ''}${m.note ? ' ／ ' + invEsc(m.note) : ''}</p>
-            <button type="button" data-mo-del="${i}" class="mo-del shrink-0 bg-red-950/50 hover:bg-red-900/60 text-red-300 hover:text-red-200 border border-red-800/60 font-semibold px-3 py-1.5 rounded-lg text-xs transition">刪除</button>
+            ${delBtn}
           </div>
         </div>`;
+    }
+    function moTabOpen() {
+      const box = document.getElementById('invBoxOverview');
+      return !!(box && !box.classList.contains('hidden') && !document.getElementById('viewInventory').classList.contains('hidden'));
+    }
+    function moMaybeReload() {
+      if (moTabOpen() && typeof loadMovementOverview === 'function') loadMovementOverview();
     }
     async function loadMovementOverview() {
       const box = document.getElementById('moResult');
@@ -4276,20 +4221,22 @@
         box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">請先登入</div>`;
         return;
       }
-      if (!moPresetReady) {
-        const fromEl = document.getElementById('moFrom');
-        const toEl = document.getElementById('moTo');
-        if (fromEl && !fromEl.value && toEl && !toEl.value) {
-          const r = moPresetRange(3);
-          fromEl.value = r.from;
-          toEl.value = r.to;
-        }
-        moPresetReady = true;
+      const today = invTaipeiTodayKey();
+      const fromEl = document.getElementById('moFrom');
+      const toEl = document.getElementById('moTo');
+      if (fromEl && toEl && !fromEl.value && !toEl.value) {
+        fromEl.value = today;
+        toEl.value = today;
       }
-      const from = document.getElementById('moFrom').value;
-      const to = document.getElementById('moTo').value;
-      const keyword = document.getElementById('moKeyword').value.trim();
+      const from = fromEl ? fromEl.value : '';
+      const to = toEl ? toEl.value : '';
+      const keyword = (document.getElementById('moKeyword') && document.getElementById('moKeyword').value.trim()) || '';
+      const cacheKey = 'getMovementOverview|' + from + '|' + to + '|' + keyword;
       box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>讀取中…</p></div>`;
+      let serverList = [];
+      let stale = false;
+      let truncated = false;
+      let total = 0;
       try {
         const result = await invApiPost({ action: 'getMovementOverview', password: authPassword, from: from, to: to, keyword: keyword });
         if (handleAuthError(result)) {
@@ -4301,22 +4248,45 @@
           return;
         }
         const d = result.data || {};
-        moRows = Array.isArray(d.movements) ? d.movements : [];
-        if (!moRows.length) {
-          box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">這個條件沒有出入庫紀錄</div>`;
-          return;
-        }
-        const note = d.truncated ? `<p class="text-xs text-amber-300">只顯示最新 ${moRows.length} 筆，共 ${invEsc(d.total)} 筆，請縮小日期或關鍵字</p>` : `<p class="text-xs text-gray-500">共 ${moRows.length} 筆</p>`;
-        box.innerHTML = note + moRows.map(moRowHtml).join('');
-        box.querySelectorAll('.mo-del').forEach(btn => btn.addEventListener('click', () => deleteMovementOverview(Number(btn.dataset.moDel), btn)));
+        serverList = Array.isArray(d.movements) ? d.movements.slice() : [];
+        truncated = !!d.truncated;
+        total = d.total;
+        if (typeof syncCachePut === 'function') syncCachePut(cacheKey, result);
+        if (typeof syncMarkReadFresh === 'function') syncMarkReadFresh();
       } catch (err) {
         console.error(err);
-        box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 連線失敗，請檢查網路後再試一次</div>`;
+        stale = true;
+        const hit = typeof syncCacheGet === 'function' ? syncCacheGet(cacheKey) : null;
+        const d = hit && hit.data && hit.data.data ? hit.data.data : (hit && hit.data);
+        if (d && Array.isArray(d.movements)) {
+          serverList = d.movements.slice();
+          truncated = !!d.truncated;
+          total = d.total;
+          if (typeof syncMarkReadStale === 'function') syncMarkReadStale(hit.at);
+        } else if (!moPendingRows(from, to, keyword).length) {
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 連線失敗，請檢查網路後再試一次</div>`;
+          return;
+        }
       }
+      const pending = moPendingRows(from, to, keyword);
+      const rows = pending.concat(serverList);
+      rows.sort((a, b) => String(b.time).localeCompare(String(a.time)) || ((b.row || 0) - (a.row || 0)));
+      moRows = rows;
+      if (!rows.length) {
+        const empty = moIsTodayRange(from, to) && !keyword ? '今天還沒有庫存異動' : '這個條件沒有出入庫紀錄';
+        box.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 text-center text-gray-400">${empty}</div>`;
+        return;
+      }
+      const notes = [];
+      if (stale) notes.push('<p class="text-xs text-amber-300">非即時資料</p>');
+      if (truncated) notes.push(`<p class="text-xs text-amber-300">只顯示最新 ${serverList.length} 筆，共 ${invEsc(total)} 筆，請縮小日期或關鍵字</p>`);
+      else notes.push(`<p class="text-xs text-gray-500">共 ${rows.length} 筆</p>`);
+      box.innerHTML = notes.join('') + rows.map(moRowHtml).join('');
+      box.querySelectorAll('.mo-del').forEach(btn => btn.addEventListener('click', () => deleteMovementOverview(Number(btn.dataset.moDel), btn)));
     }
     async function deleteMovementOverview(i, btn) {
       const m = moRows[i];
-      if (!m || !moCanUse()) return false;
+      if (!m || m.pending || !moCanUse()) return false;
       if (!syncNowOnline()) {
         showInvToast('❌ 刪除需要網路，請連線後再試', 'error');
         return false;
@@ -4338,7 +4308,6 @@
         if (res.status === 'success') {
           showToast(res.message || '已刪除', true);
           await loadMovementOverview();
-          if (typeof invTodayMaybeReload === 'function') invTodayMaybeReload();
           return true;
         }
         if (!handleAuthError(res)) showInvToast('❌ ' + (res.message || '刪除失敗'), 'error');
