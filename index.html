@@ -6060,10 +6060,221 @@
       woCropOpen(woPhotoLast, { append: false, replace: true });
     }
 
+    // ---------- v55：方法一，自動找表格線，切出「BC No.」和「數量」兩欄 ----------
+    // 先找照片裡的直線和橫線（比附近暗一截、細、連成一大塊的點），再依欄寬比（BC No.：型式車種：數量：彈簧）認出是哪兩欄。
+    // 紙斜拍、遠近不同時，每條欄線各自擬合，框跟著斜；表格是橫的或倒的時，自己轉正。
+    // 找到後先給人看（第 3 步「確認」），按「開始辨識」才送；找不到就照 v54 手動框。
+    const WO_GRID_ON = true;
+    // v55 方法一：自動找表格線，找出「BC No.」和「數量」兩欄（純函式；網頁和 node 測試共用同一份）
+    // 輸入：灰階 lum（Uint8Array，W×H，長邊建議 ≤1200）。輸出：{ ok, rot, code:[4點], qty:[4點], score, why }
+    // rot＝照片要再順時針轉幾度字才會正（0／90／180／270）；rot≠0 時 code／qty 不算數，轉好後要再找一次
+    const WO_GRID_T = [0.53, 1, 0.215, 0.52];   // BC No.、型式車種、數量、彈簧 欄寬比（以型式車種為 1，量自真實工作單）
+    function woGridFind(lum, W, H, dbg, opt) {
+      opt = opt || { k: 0.85, d: 14 };
+      const n = W * H, iw = W + 1;
+      const integ = src => { const I = new Float64Array(iw * (H + 1)); for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += src[y * W + x]; I[(y + 1) * iw + x + 1] = I[y * iw + x + 1] + row; } } return I; };
+      const boxMean = (I, x, y, r) => { const xa = Math.max(0, x - r), xb = Math.min(W, x + r + 1), ya = Math.max(0, y - r), yb = Math.min(H, y + r + 1); return (I[yb * iw + xb] - I[ya * iw + xb] - I[yb * iw + xa] + I[ya * iw + xa]) / ((yb - ya) * (xb - xa)); };
+      // 1. 比附近暗一截的點（局部門檻，陰影下也找得到線）
+      const R = Math.max(8, Math.round(Math.max(W, H) / 80)), IL = integ(lum), dark = new Uint8Array(n);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = lum[y * W + x], m = boxMean(IL, x, y, R); dark[y * W + x] = v < m * opt.k && v < m - opt.d ? 1 : 0; }
+      // 2. 只留細線：附近太黑的一整塊（字、陰影邊）不要；再只留連成大塊的（表格線彼此相連）
+      const ID = integ(dark), thin = new Uint8Array(n), mg = 3;
+      for (let y = mg; y < H - mg; y++) for (let x = mg; x < W - mg; x++) { const i = y * W + x; if (dark[i] && boxMean(ID, x, y, 7) < 0.42) thin[i] = 1; }
+      const keep = new Uint8Array(n), st = [], big = Math.min(W, H) * 0.12;
+      { const lab = new Uint8Array(n);
+        for (let i = 0; i < n; i++) {
+          if (lab[i] || !thin[i]) continue;
+          const pix = []; let x0 = W, x1 = 0, y0 = H, y1 = 0;
+          lab[i] = 1; st.push(i);
+          while (st.length) {
+            const j = st.pop(), x = j % W, y = (j - x) / W; pix.push(j);
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const k = (y + dy) * W + x + dx; if (k >= 0 && k < n && !lab[k] && thin[k]) { lab[k] = 1; st.push(k); } }
+          }
+          if (Math.max(x1 - x0, y1 - y0) >= big) for (const j of pix) keep[j] = 1;
+        } }
+      const px = [], py = [];
+      for (let i = 0; i < n; i++) if (keep[i]) { px.push(i % W); py.push((i / W) | 0); }
+      if (px.length < 200) return { ok: false, why: 'noline' };
+      // 3. 兩組線的方向（Hough 只拿來估角度）：橫線一組、直線一組
+      const angScore = deg => {
+        const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), D = Math.ceil(Math.hypot(W, H)), h = new Int32Array(2 * D + 2);
+        for (let k = 0; k < px.length; k += 2) h[Math.round(px[k] * c + py[k] * s) + D]++;
+        let sc = 0; for (let r = 0; r < h.length; r++) sc += h[r] * h[r]; return sc;
+      };
+      const bestAng = (lo, hi) => { let b = lo, bs = -1; for (let d = lo; d <= hi; d += 0.5) { const s = angScore(d); if (s > bs) { bs = s; b = d; } } return b; };
+      const fams = [bestAng(-25, 25), bestAng(65, 115)];
+      // 4. 每一組線：沿線方向切成幾段，每段找線的位置，比對欄寬比
+      const hyps = [];
+      for (const th of fams) {
+        const a = th * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+        const P = new Float64Array(px.length), S = new Float64Array(px.length);
+        for (let k = 0; k < px.length; k++) { P[k] = px[k] * c + py[k] * s; S[k] = -px[k] * s + py[k] * c; }
+        const srt = Array.from(S).sort((u, v) => u - v), s0 = srt[Math.floor(srt.length * 0.02)], s1 = srt[Math.floor(srt.length * 0.98)];
+        const pmin = Math.floor(Math.min(...P)) - 3, NP = Math.ceil(Math.max(...P)) - pmin + 6, K = 10, sl = (s1 - s0) / K;
+        if (sl < 8) continue;
+        const strips = [];
+        for (let i = 0; i < K; i++) {
+          const h = new Float64Array(NP), lo = s0 + i * sl, hi = lo + sl;
+          for (let k = 0; k < P.length; k++) if (S[k] >= lo && S[k] < hi) h[Math.round(P[k]) - pmin]++;
+          const sm = new Float64Array(NP);
+          for (let r = 2; r < NP - 2; r++) sm[r] = h[r - 2] + h[r - 1] + h[r] + h[r + 1] + h[r + 2];
+          const pk = [];
+          for (let r = 2; r < NP - 2; r++) if (sm[r] >= sl * 0.55 && sm[r] >= sm[r - 1] && sm[r] > sm[r + 1]) {
+            if (pk.length && r - pk[pk.length - 1].r <= 4) { if (sm[r] > pk[pk.length - 1].v) pk[pk.length - 1] = { r, v: sm[r] }; continue; }
+            pk.push({ r, v: sm[r] });
+          }
+          const pos = pk.map(q => q.r + pmin);
+          strips.push({ sc: lo + sl / 2, pos, m: woGridMatch(pos) });
+        }
+        for (const dir of [1, -1]) {
+          const ms = strips.map(t => ({ sc: t.sc, m: dir > 0 ? t.m.f : t.m.b })).filter(t => t.m);
+          hyps.push({ th, c, s, dir, ms, strips });
+        }
+      }
+      // 5. 選最一致的假設：各段找到的四條欄線要在同一直線上
+      let best = null;
+      for (const hy of hyps) {
+        if (dbg) dbg.push({ th: hy.th, dir: hy.dir, n: hy.ms.length, pre: 1, strips: hy.strips.map(t => t.pos.join(',')) });
+        if (hy.ms.length < 3) continue;
+        const fits = [];
+        // 每條欄線用直線擬合（斜拍、遠近不同時線會慢慢偏），離擬合線太遠的段當成找錯，去掉再擬合一次
+        let inl = hy.ms;
+        for (let it = 0; it < 3; it++) {
+          const f = [0, 1, 2, 3].map(j => woGridFit(inl.map(t => [t.sc, t.m.l[j]])));
+          const wq = inl.map(t => Math.abs(t.m.l[2] - t.m.l[1])).sort((u, w) => u - w)[inl.length >> 1];
+          const tol = Math.max(6, wq * 0.2);
+          const res = t => Math.max(...[0, 1, 2, 3].map(j => Math.abs(t.m.l[j] - (f[j].a + f[j].b * t.sc))));
+          const nx = inl.filter(t => res(t) <= tol);
+          if (nx.length === inl.length || nx.length < 3) { if (nx.length < 3 && it === 0) { const worst = inl.reduce((a, t) => res(t) > res(a) ? t : a); inl = inl.filter(t => t !== worst); continue; } inl = nx.length >= 3 ? nx : inl; break; }
+          inl = nx;
+        }
+        if (inl.length < 3) continue;
+        for (let j = 0; j < 4; j++) fits.push(woGridFit(inl.map(t => [t.sc, t.m.l[j]])));
+        const err = inl.reduce((e, t) => e + t.m.e, 0) / inl.length;
+        const sc = inl.length - err * 3;
+        if (dbg) dbg.push({ th: hy.th, dir: hy.dir, n: hy.ms.length, inl: inl.length, err: +err.toFixed(3), sc: +sc.toFixed(2), strips: hy.strips.map(t => t.pos.join(',')) });
+        if (!best || sc > best.sc) best = { hy, fits, inl, sc };
+      }
+      if (!best || best.inl.length < 3) return { ok: false, why: 'nomatch' };
+      const { hy, fits } = best, c = hy.c, s = hy.s;
+      // 直線方向 (−s, c)，欄的順序方向 dir·(c, s)
+      const ex = hy.dir * c, ey = hy.dir * s;
+      const rot = Math.abs(ex) >= Math.abs(ey) ? (ex > 0 ? 0 : 180) : (ey > 0 ? 270 : 90);
+      // 6. 上下範圍：沿四條欄線走，看線從哪裡開始、到哪裡結束
+      const pAt = (f, sv) => f.a + f.b * sv;
+      const toXY = (p, sv) => ({ x: p * c - sv * s, y: p * s + sv * c });
+      const runs = fits.map(f => {
+        let bestR = null, cur = null, gap = 0;
+        const lo = Math.floor(-Math.hypot(W, H)), hi = -lo;
+        for (let sv = lo; sv <= hi; sv++) {
+          const q = toXY(pAt(f, sv), sv);
+          if (q.x < 0 || q.y < 0 || q.x >= W || q.y >= H) continue;
+          let hit = false;
+          for (let w = -3; w <= 3 && !hit; w++) { const xx = Math.round(q.x + w * c), yy = Math.round(q.y + w * s); if (xx >= 0 && yy >= 0 && xx < W && yy < H && keep[yy * W + xx]) hit = true; }
+          if (hit) { if (!cur) cur = { a: sv, b: sv }; cur.b = sv; gap = 0; }
+          else if (cur && ++gap > 14) { if (!bestR || cur.b - cur.a > bestR.b - bestR.a) bestR = cur; cur = null; gap = 0; }
+        }
+        if (cur && (!bestR || cur.b - cur.a > bestR.b - bestR.a)) bestR = cur;
+        return bestR;
+      });
+      if (runs.some(r => !r)) return { ok: false, why: 'norun' };
+      const med = v => v.slice().sort((u, w) => u - w)[v.length >> 1];
+      let sa = med(runs.map(r => r.a)), sb = med(runs.map(r => r.b));
+      if (sb - sa < Math.max(W, H) * 0.08) return { ok: false, why: 'short' };
+      sb -= 3;                                   // 底下那條橫線不要框進去（線的殘影會被當成一行字）
+      // 順序方向反過來時（照片倒著），上下也跟著反
+      const ins = Math.max(1.5, (pAt(fits[2], (sa + sb) / 2) - pAt(fits[1], (sa + sb) / 2)) * 0.02);
+      const quad = (fl, fr) => {
+        const d = hy.dir, L = (f, sv) => pAt(f, sv) + d * ins, Rr = (f, sv) => pAt(f, sv) - d * ins;
+        const pts = [toXY(L(fl, sa), sa), toXY(Rr(fr, sa), sa), toXY(Rr(fr, sb), sb), toXY(L(fl, sb), sb)];
+        return pts.map(q => ({ x: Math.max(0, Math.min(W, q.x)), y: Math.max(0, Math.min(H, q.y)) }));
+      };
+      return { ok: true, rot, th: hy.th, dir: hy.dir, code: quad(fits[0], fits[1]), qty: quad(fits[2], fits[3]), score: +best.sc.toFixed(2), strips: best.inl.length };
+    }
+    // 一段裡的線位置 → 找連續 5 條線（BC 左、BC 右＝型式左、型式右＝數量左、數量右、彈簧右），欄寬比最像範本的
+    // f＝依位置由小到大是欄的順序；b＝倒過來
+    function woGridMatch(pos) {
+      const one = arr => {
+        let best = null;
+        for (let i = 0; i + 3 < arr.length; i++) {
+          const w = [arr[i + 1] - arr[i], arr[i + 2] - arr[i + 1], arr[i + 3] - arr[i + 2], i + 4 < arr.length ? arr[i + 4] - arr[i + 3] : null];
+          if (w[1] < 20) continue;
+          let e = 0, k = 0;
+          for (let j = 0; j < 4; j++) { if (w[j] == null) { e += 0.35; continue; } e += Math.abs(Math.log(w[j] / w[1] / WO_GRID_T[j])); k++; }
+          e /= 4;
+          if (e < 0.22 && (!best || e < best.e)) best = { e, l: [arr[i], arr[i + 1], arr[i + 2], arr[i + 3], i + 4 < arr.length ? arr[i + 4] : null] };
+        }
+        return best;
+      };
+      const f = one(pos), r = one(pos.map(v => -v).reverse());
+      if (r) r.l = r.l.map(v => v == null ? null : -v);
+      return { f, b: r };
+    }
+    function woGridFit(pts) {
+      const n = pts.length; let sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (const [x, y] of pts) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+      const d = n * sxx - sx * sx, b = Math.abs(d) < 1e-9 ? 0 : (n * sxy - sx * sy) / d;
+      return { a: (sy - b * sx) / n, b };
+    }
+    // 先用一般門檻；找不到再放寬（線很淡、有點糊時）
+    function woGridAuto(lum, W, H) {
+      let r = woGridFind(lum, W, H);
+      if (!r.ok) { const r2 = woGridFind(lum, W, H, null, { k: 0.93, d: 7 }); if (r2.ok) { r2.relaxed = true; r = r2; } }
+      return r;
+    }
+
+    // 照片（轉好的畫布）縮到長邊 1200 再找；找到的四邊形換回畫布座標
+    function woGridOnCanvas(rc) {
+      const k = Math.min(1, 1200 / Math.max(rc.width, rc.height));
+      const W = Math.max(8, Math.round(rc.width * k)), H = Math.max(8, Math.round(rc.height * k));
+      const tc = document.createElement('canvas'); tc.width = W; tc.height = H;
+      const tg = tc.getContext('2d'); tg.fillStyle = '#fff'; tg.fillRect(0, 0, W, H); tg.drawImage(rc, 0, 0, W, H);
+      const d = tg.getImageData(0, 0, W, H).data; tc.width = 0;
+      const lum = new Uint8Array(W * H);
+      for (let i = 0, j = 0; i < W * H; i++, j += 4) lum[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000 | 0;
+      const r = woGridAuto(lum, W, H);
+      if (r.ok) { const sx = rc.width / W, sy = rc.height / H, up = q => q.map(p => ({ x: Math.max(0, Math.min(rc.width, p.x * sx)), y: Math.max(0, Math.min(rc.height, p.y * sy)) })); r.code = up(r.code); r.qty = up(r.qty); }
+      return r;
+    }
+    // 開始自動找（先讓畫面顯示「正在自動找表格線…」再算）；allowRot＝找到的表格是橫的／倒的時可以自己轉正
+    function woCropAutoStart(allowRot) {
+      const c = woCrop;
+      if (!c || !WO_GRID_ON) return;
+      c.autoRun = true; c.auto = 'run'; c.drag = null; c.adj = null;
+      woCropUpdate();
+      const go = () => { if (woCrop !== c) return; if (woPhotoBusy) { setTimeout(go, 50); return; } woCropAutoRun(c, allowRot); };   // 讀照片的「忙碌」畫面收掉後才開始
+      setTimeout(go, 60);
+    }
+    function woCropAutoRun(c, allowRot) {
+      const t0 = Date.now();
+      let r = null;
+      try {
+        r = woGridOnCanvas(c.rc);
+        if (r.ok && r.rot) {
+          if (!allowRot) r = { ok: false, why: 'rot' };
+          else {
+            c.rot = (c.rot + r.rot) % 360; c.fine = 0;
+            try { c.rc.width = 0; } catch (e) {}
+            c.rc = woPhotoRotCanvas(c.img, c.rot, 0); c.zoom = 1; c.pinch = null; c.ptrs.clear();
+            r = woGridOnCanvas(c.rc);
+            if (r.ok && r.rot) r = { ok: false, why: 'rot2' };
+          }
+        }
+      } catch (e) { r = { ok: false, why: 'error' }; }
+      c.autoRun = false; c.autoMs = Date.now() - t0; c.autoInfo = r;
+      const a = r && r.ok ? woQuad(r.code) : null, b = r && r.ok ? woQuad(r.qty) : null;
+      if (a && b && woQuadOk(a.q, 4) && woQuadOk(b.q, 4)) { c.rects = [a, b]; c.step = 3; c.auto = 'found'; }
+      else { c.rects = [null, null]; c.step = 1; c.auto = 'miss'; }
+      woCropLayout();
+    }
+    // ---------- v55 end ----------
+
     // ---------- v52：框選畫面 ----------
     const WO_CROP_STEPS = [
       { title: '第 1 步／共 2 步：框「BC No.」那一欄', hint: '用手指（或滑鼠）從第一列的圖號拖到最後一列，框住整欄圖號；不要框到型式車種。欄位太小可以按「＋」或用兩指放大。框好後可以拉邊調整、按住框裡面移動；四個角可以各自拉，紙拍斜了就把角拉到斜的欄線上。也可以先按「↺1°」「↻1°」把欄線轉直。要重畫就在框外拖曳，或按「重框」。', label: 'BC No.', color: '#3b82f6', fill: 'rgba(59,130,246,0.18)' },
-      { title: '第 2 步／共 2 步：框「數量」那一欄', hint: '一樣從第一列框到最後一列，框住整欄數量；不要框到型式車種和彈簧。框好後一樣可以拉邊、拉角調整。框完按「開始辨識」。', label: '數量', color: '#22c55e', fill: 'rgba(34,197,94,0.18)' }
+      { title: '第 2 步／共 2 步：框「數量」那一欄', hint: '一樣從第一列框到最後一列，框住整欄數量；不要框到型式車種和彈簧。框好後一樣可以拉邊、拉角調整。框完按「開始辨識」。', label: '數量', color: '#22c55e', fill: 'rgba(34,197,94,0.18)' },
+      { title: '自動找到兩欄，請確認', hint: '藍框是「BC No.」，綠框是「數量」。框對了就按「開始辨識」。框歪了按「調整框」，可以拉邊、拉角，再一步一步確認；完全不對就按「改成手動框」。', label: '', color: '#e5e7eb', fill: '' }
     ];
     function woCropOpen(img, opts) {
       woCropClose(false);
@@ -6083,6 +6294,7 @@
       ov.innerHTML = `<div class="px-3 pt-3 pb-2 space-y-1">
           <p class="wc-step text-base font-bold text-gray-100" aria-live="polite"></p>
           <p class="wc-hint text-xs text-gray-400"></p>
+          <p class="wc-auto hidden text-xs" aria-live="polite"></p>
           <p class="wc-rot-hint hidden text-xs text-amber-400">照片是橫的？先按「⟲ 左轉」或「⟳ 右轉」把字轉正再框（轉向後要重新框）。</p>
         </div>
         <div class="wc-stage relative flex-1 min-h-0 overflow-hidden px-2">
@@ -6099,10 +6311,12 @@
             <button type="button" class="wc-finel ${gray}" title="照片往左微轉 1°" aria-label="往左微轉 1 度">↺1°</button>
             <span class="wc-fine text-xs text-gray-300 w-9 text-center" aria-live="polite">0°</span>
             <button type="button" class="wc-finer ${gray}" title="照片往右微轉 1°" aria-label="往右微轉 1 度">↻1°</button>
+            <button type="button" class="wc-autobtn ${gray}" title="自動找 BC No. 和數量兩欄">自動找欄</button>
           </div>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="wc-cancel ${gray}">取消</button>
             <button type="button" class="wc-redo ${gray}">重框</button>
+            <button type="button" class="wc-adjust hidden ${gray}">調整框</button>
             <button type="button" class="wc-back hidden ${gray}">上一步</button>
             <button type="button" class="wc-next bg-blue-600 hover:bg-blue-500 text-gray-100 ${btn}">下一步</button>
           </div>
@@ -6135,6 +6349,7 @@
           woCropDraw();
           return;
         }
+        if (woCrop.step === 3 || woCrop.autoRun) return;          // v55：確認自動找到的兩欄時不畫框，要改先按「調整框」
         const p = toImg(e, true);
         const cur = woCrop.rects[woCrop.step - 1], hit = cur && woCropHit(woCrop, cur, p, isTouch(e));
         if (hit) {                                              // 抓到把手（邊／角）或框內：調整這一步的框
@@ -6209,16 +6424,25 @@
       ov.querySelector('.wc-finel').addEventListener('click', () => woCropFine(-1));
       ov.querySelector('.wc-finer').addEventListener('click', () => woCropFine(1));
       ov.querySelector('.wc-cancel').addEventListener('click', () => woCropClose(true));
-      ov.querySelector('.wc-redo').addEventListener('click', () => { if (!woCrop || woPhotoBusy) return; woCrop.rects[woCrop.step - 1] = null; woCropUpdate(); });
+      ov.querySelector('.wc-redo').addEventListener('click', () => {
+        if (!woCrop || woPhotoBusy || woCrop.autoRun) return;
+        if (woCrop.step === 3) { woCrop.rects = [null, null]; woCrop.step = 1; woCrop.auto = 'manual'; woCropUpdate(); return; }   // 改成手動框
+        woCrop.rects[woCrop.step - 1] = null; woCropUpdate();
+      });
+      ov.querySelector('.wc-adjust').addEventListener('click', () => { if (!woCrop || woPhotoBusy || woCrop.autoRun || woCrop.step !== 3) return; woCrop.step = 1; woCropUpdate(); });
+      ov.querySelector('.wc-autobtn').addEventListener('click', () => { if (!woCrop || woPhotoBusy || woCrop.autoRun) return; woCropAutoStart(true); });
       ov.querySelector('.wc-back').addEventListener('click', () => { if (!woCrop || woPhotoBusy) return; woCrop.step = 1; woCropUpdate(); });
       ov.querySelector('.wc-next').addEventListener('click', () => {
         const c = woCrop;
-        if (!c || woPhotoBusy || !c.rects[c.step - 1]) return;
+        if (!c || woPhotoBusy || c.autoRun) return;
+        if (c.step === 3) { if (c.rects[0] && c.rects[1]) woCropSubmit(); return; }
+        if (!c.rects[c.step - 1]) return;
         if (c.step === 1) { c.step = 2; woCropUpdate(); } else woCropSubmit();
       });
       window.addEventListener('resize', woCropLayout);
       document.addEventListener('keydown', woCropKey, true);
       woCropLayout();
+      if (WO_GRID_ON && !keepRects) woCropAutoStart(true);          // v55：一打開就自動找兩欄（重框這頁時保留原本的框，不自動找）
     }
     // ---------- v53：框好之後可以調整 ----------
     // 看手指（或滑鼠）按在這一步的框的哪裡：{hx, hy} = -1 左／上邊，1 右／下邊，0 不在邊上；(0,0) = 框裡面（整框移動）；null = 離框夠遠（重畫）
@@ -6294,6 +6518,7 @@
       c.rc = woPhotoRotCanvas(c.img, c.rot, c.fine);
       c.rects = [null, null]; c.step = 1; c.drag = null; c.adj = null; c.zoom = 1; c.pinch = null; c.ptrs.clear(); // 轉向後框的位置不對了，從第 1 步重框
       woCropLayout();
+      if (WO_GRID_ON) woCropAutoStart(false);                       // v55：轉向後再自動找一次（照人轉的方向找，不再自己轉）
     }
     // v54：微調轉正（每次 1°，最多左右各 15°）。已經框好的框跟著照片一起轉，還是框在同一欄上（轉出照片的部分收回照片裡）
     const WO_FINE_MAX = 15;
@@ -6309,6 +6534,7 @@
       const mp = p => { const x = p.x - ow / 2, y = p.y - oh / 2; return { x: Math.max(0, Math.min(W, x * cs - y * sn + W / 2)), y: Math.max(0, Math.min(H, x * sn + y * cs + H / 2)) }; };
       c.rects = c.rects.map(r => { if (!r) return null; const q = woQuadOf(r).map(mp); return woQuadOk(q, 1) ? woQuad(q) : null; });
       if (c.step === 2 && !c.rects[0]) c.step = 1;
+      if (c.step === 3 && !(c.rects[0] && c.rects[1])) c.step = 1;
       c.drag = null; c.adj = null; c.pinch = null; c.ptrs.clear();
       try { old.width = 0; } catch (e) {}
       woCropLayout();
@@ -6345,13 +6571,19 @@
       const c = woCrop, ov = document.getElementById('woCropModal');
       if (!c || !ov) return;
       const st = WO_CROP_STEPS[c.step - 1];
+      const au = ov.querySelector('.wc-auto');
+      const amsg = c.auto === 'run' ? ['正在自動找表格線…', 'text-gray-300'] : c.auto === 'found' && c.step === 3 ? ['已自動找到 BC No. 和數量兩欄，還沒送出辨識。', 'text-green-400'] : c.auto === 'miss' ? ['沒有自動找到表格線（陰影、反光或線太淡時會找不到），請照上面的說明手動框，或轉正後按「自動找欄」再試。', 'text-amber-400'] : null;
+      au.textContent = amsg ? amsg[0] : ''; au.className = 'wc-auto text-xs ' + (amsg ? amsg[1] : 'hidden');
+      ov.querySelector('.wc-adjust').classList.toggle('hidden', c.step !== 3);
+      ov.querySelector('.wc-autobtn').classList.toggle('hidden', c.step === 3 || !WO_GRID_ON);
+      ov.querySelector('.wc-redo').textContent = c.step === 3 ? '改成手動框' : '重框';
       ov.querySelector('.wc-step').textContent = st.title;
       ov.querySelector('.wc-step').style.color = st.color;
       ov.querySelector('.wc-hint').textContent = st.hint;
       ov.querySelector('.wc-rot-hint').classList.toggle('hidden', !(c.rc.width > c.rc.height));
-      ov.querySelector('.wc-back').classList.toggle('hidden', c.step === 1);
+      ov.querySelector('.wc-back').classList.toggle('hidden', c.step !== 2);
       ov.querySelector('.wc-fine').textContent = (c.fine > 0 ? '+' : '') + c.fine + '°';
-      const next = ov.querySelector('.wc-next'), has = !!c.rects[c.step - 1];
+      const next = ov.querySelector('.wc-next'), has = !c.autoRun && (c.step === 3 ? !!(c.rects[0] && c.rects[1]) : !!c.rects[c.step - 1]);
       next.textContent = c.step === 1 ? '下一步' : '開始辨識';
       next.disabled = !has;
       next.classList.toggle('opacity-50', !has);
