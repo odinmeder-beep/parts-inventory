@@ -604,10 +604,9 @@
             <!-- v50：拍照辨識（只有管理員看得到；後端也只收管理員） -->
             <div id="woPhotoBar" class="hidden flex-wrap items-center gap-2">
               <button type="button" id="woBtnPhoto" onclick="woPhotoPick(true)"
-                      class="bg-blue-600 hover:bg-blue-500 text-gray-100 text-sm font-semibold px-4 py-2 rounded-lg transition">📷 拍照</button>
+                      class="bg-blue-600 hover:bg-blue-500 text-gray-100 text-sm font-semibold px-4 py-2 rounded-lg transition">拍照</button>
               <button type="button" id="woBtnPhotoPick" onclick="woPhotoPick(false)"
                       class="bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 text-sm font-semibold px-4 py-2 rounded-lg border border-gray-700 transition">選照片</button>
-              <span class="text-xs text-gray-500">拍工作單，只讀「BC No.」和「數量」；第二頁沒標題也可以，確認後才會填進下面</span>
               <input type="file" id="woPhotoCam" accept="image/*" capture="environment" class="hidden" onchange="woPhotoChosen(this)">
               <input type="file" id="woPhotoFile" accept="image/*" class="hidden" onchange="woPhotoChosen(this)">
             </div>
@@ -5716,26 +5715,28 @@
     }
 
     // ---------- v50：拍照辨識工作單（只有管理員）----------
-    // 照片在手機／平板上先縮小，送到後端用 Google 文字辨識讀出「BC No.」和「數量」，
-    // 跳出可修改的核對清單，按「填入工作單」才放進下面的列；不會自動產生、也不會自動儲存。
-    // Google 文字辨識要求照片是正的：讀不到圖號時，網頁會自己把照片轉 90°／270°／180° 再送（最多 4 次）；
-    // 核對清單裡也有「轉向重辨」。有第二頁（沒標題）就按「再拍一頁」接在後面。
-    const WO_PHOTO_EDGES = [[2000, 0.85], [1600, 0.8], [1200, 0.75]]; // 長邊像素、JPEG 品質；太大就退一階
-    const WO_PHOTO_MAX_DATA = 1400000;                                 // 縮完的 base64 字數上限（約 1 MB；Google 建議 2 MB 以內）
+    // v52：拍照（或選照片）後先在照片上框兩次：① 「BC No.」那一欄 ② 「數量」那一欄。型式車種夾在兩欄中間，不會被讀到。
+    // 兩塊各裁成一張圖送後端（ocrWorkOrderCols；Drive 文字辨識，一塊一份暫存文件，用完就刪），再依上下位置把同一列配對。
+    // 照片橫的或倒的：框之前按「⟲ 左轉」「⟳ 右轉」轉正。跳出可修改的核對清單，按「填入工作單」才放進下面的列；
+    // 不會自動產生、也不會自動儲存。核對清單裡有「重框這頁」；有第二頁（沒標題）就按「再拍一頁」，一樣框兩次，接在後面。
+    const WO_PHOTO_MAX_EDGE = 2400;                                   // 轉正後的照片長邊最多 2400 像素（手機記憶體）
+    const WO_CROP_EDGES = [[2000, 0.9], [1600, 0.85], [1200, 0.8]];   // 框出來的圖：長邊像素、JPEG 品質；太大就退一階
+    const WO_PHOTO_MAX_DATA = 1400000;                                 // 每張框出來的圖 base64 字數上限（約 1 MB）
     let woPhotoToken = 0;
     let woPhotoBusy = false;
     let woPhotoAppendNext = false;
-    let woPhotoLast = null;   // 最近一張照片（還在核對時留著，給「轉向重辨」用）：{ src, w, h, rot }
+    let woPhotoLast = null;   // 最近一張照片（還在核對時留著，給「重框這頁」用）：{ src, w, h, rot, rects }
     let woPhotoPageNo = 0;
+    let woCrop = null;        // 框選中的狀態：{ img, rot, rc, step, rects, drag, scale, opts, owned }
     function woPhotoCanUse() { return authRole === 'A' && !!authPassword; }
     function woPhotoApplyRole() {
       const bar = document.getElementById('woPhotoBar');
       if (bar) bar.classList.toggle('hidden', !woPhotoCanUse());
-      if (!woPhotoCanUse()) { woPhotoToken++; woPhotoBusy = false; woPhotoClose(); woPhotoBusyHide(); }
+      if (!woPhotoCanUse()) { woPhotoToken++; woPhotoBusy = false; woCropClose(true); woPhotoClose(); woPhotoBusyHide(); }
     }
     function woPhotoPick(camera, append) {
       if (!woPhotoCanUse()) return;
-      if (woPhotoBusy) return;
+      if (woPhotoBusy || woCrop) return;
       if (!syncNowOnline()) { uiToast('目前沒有網路，拍照辨識要連線才能用', 'warn'); return; }
       const inp = document.getElementById(camera ? 'woPhotoCam' : 'woPhotoFile');
       if (!inp) return;
@@ -5761,39 +5762,176 @@
         w = src.naturalWidth; h = src.naturalHeight;
       }
       if (!w || !h) throw new Error('bad image');
-      return { src, w, h, rot: 0 };
+      return { src, w, h, rot: 0, rects: null };
     }
     function woPhotoRelease(img) { try { if (img && img.src && img.src.close) img.src.close(); } catch (e) {} }
-    // 縮小（長邊 2000 → 1600 → 1200，直到夠小）並轉到指定角度（順時針 0／90／180／270），輸出 JPEG
-    function woPhotoRender(img, rot) {
+    // 照片轉到指定角度（順時針 0／90／180／270），長邊最多 WO_PHOTO_MAX_EDGE
+    function woPhotoRotCanvas(img, rot) {
       const sideways = rot % 180 !== 0;
-      const rw = sideways ? img.h : img.w, rh = sideways ? img.w : img.h;
+      const k = Math.min(1, WO_PHOTO_MAX_EDGE / Math.max(img.w, img.h));
+      const dw = Math.max(1, Math.round(img.w * k)), dh = Math.max(1, Math.round(img.h * k));
+      const cv = document.createElement('canvas');
+      cv.width = sideways ? dh : dw; cv.height = sideways ? dw : dh;
+      const g = cv.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); // 透明背景（PNG）轉成白底
+      g.translate(cv.width / 2, cv.height / 2);
+      g.rotate(rot * Math.PI / 180);
+      g.drawImage(img.src, -dw / 2, -dh / 2, dw, dh);
+      return cv;
+    }
+    // 框起來的範圍裡每一行字的上下位置（照片座標）：找出一塊一塊的字（連在一起的深色點），去掉表格線，再依上下位置分行
+    function woPhotoBands(rc, x, y, w, h) {
+      if (w < 4 || h < 4) return [];
+      const k = Math.min(1, 1600 / Math.max(w, h));                  // 分析用的圖長邊最多 1600 像素
+      const W = Math.max(4, Math.round(w * k)), H = Math.max(4, Math.round(h * k));
+      const tc = document.createElement('canvas');
+      tc.width = W; tc.height = H;
+      const tg = tc.getContext('2d');
+      tg.drawImage(rc, x, y, w, h, 0, 0, W, H);
+      const d = tg.getImageData(0, 0, W, H).data;
+      tc.width = 0;
+      const n = W * H, lum = new Uint8Array(n);
+      for (let i = 0, j = 0; i < n; i++, j += 4) lum[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000 | 0;
+      // 照片常有陰影：跟附近的平均亮度比，比附近暗一截才算字（局部門檻）
+      const R = 12, iw = W + 1, integ = new Float64Array(iw * (H + 1));
+      for (let yy = 0; yy < H; yy++) { let row = 0; for (let xx = 0; xx < W; xx++) { row += lum[yy * W + xx]; integ[(yy + 1) * iw + xx + 1] = integ[yy * iw + xx + 1] + row; } }
+      const dark = new Uint8Array(n);
+      for (let yy = 0; yy < H; yy++) {
+        const ya = Math.max(0, yy - R), yb = Math.min(H, yy + R + 1);
+        for (let xx = 0; xx < W; xx++) {
+          const xa = Math.max(0, xx - R), xb = Math.min(W, xx + R + 1);
+          const mean = (integ[yb * iw + xb] - integ[ya * iw + xb] - integ[yb * iw + xa] + integ[ya * iw + xa]) / ((yb - ya) * (xb - xa));
+          dark[yy * W + xx] = lum[yy * W + xx] < mean * 0.8 && lum[yy * W + xx] < mean - 12 ? 1 : 0;
+        }
+      }
+      const findComps = () => {
+        const lab = new Int32Array(n), comps = [], stack = [];
+        for (let i = 0; i < n; i++) {
+          if (lab[i] || !dark[i]) continue;
+          const id = comps.length + 1, c = { x0: W, x1: 0, y0: H, y1: 0, px: 0 };
+          lab[i] = id; stack.push(i);
+          while (stack.length) {
+            const p = stack.pop(), px = p % W, py = (p - px) / W;
+            c.px++; if (px < c.x0) c.x0 = px; if (px > c.x1) c.x1 = px; if (py < c.y0) c.y0 = py; if (py > c.y1) c.y1 = py;
+            for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+              const qx = px + dx, qy = py + dy;
+              if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
+              const q = qy * W + qx;
+              if (!lab[q] && dark[q]) { lab[q] = id; stack.push(q); }
+            }
+          }
+          comps.push(c);
+        }
+        return comps;
+      };
+      const charH = cs => {
+        const hs = cs.filter(c => c.px >= 3 && (c.x1 - c.x0 + 1) < W * 0.6 && (c.y1 - c.y0 + 1) < H * 0.25).map(c => c.y1 - c.y0 + 1).sort((a, b) => a - b);
+        return hs.length ? hs[Math.floor(hs.length * 0.75)] : 0;      // 字的高度（取偏大的，讓「-」「.」不影響）
+      };
+      const med0 = charH(findComps());
+      if (!med0) return [];
+      // 字碰到直線時會連成一塊：先把長的直線段擦掉（橫線很寬，下面直接去掉）
+      const vMax = Math.max(6, Math.round(med0 * 1.8));
+      for (let xx = 0; xx < W; xx++) {
+        let s0 = -1;
+        for (let yy = 0; yy <= H; yy++) {
+          const on = yy < H && dark[yy * W + xx];
+          if (on) { if (s0 < 0) s0 = yy; }
+          else if (s0 >= 0) { if (yy - s0 > vMax) for (let t = s0; t < yy; t++) dark[t * W + xx] = 2; s0 = -1; }
+        }
+      }
+      for (let i = 0; i < n; i++) if (dark[i] === 2) dark[i] = 0;
+      const comps = findComps();
+      // 表格線：很寬（橫線）或很高（直線）；太小的是雜點
+      let cand = comps.filter(c => c.px >= 3 && (c.x1 - c.x0 + 1) < W * 0.6 && (c.y1 - c.y0 + 1) < H * 0.25);
+      const med = charH(cand);
+      if (!med) return [];
+      cand = cand.filter(c => { const ch = c.y1 - c.y0 + 1, cw = c.x1 - c.x0 + 1; return ch <= med * 2.5 && cw <= Math.max(med * 6, W * 0.6) && cw > 2; }); // 寬度 1～2 點的是直線擦剩的碎段
+      cand.sort((a, b) => a.y0 - b.y0);
+      const tol = med * 0.25, rows = [];
+      cand.forEach(c => {
+        const last = rows[rows.length - 1];
+        if (last && c.y0 <= last.y1 + tol) { last.y1 = Math.max(last.y1, c.y1); last.px += c.px; last.big = Math.max(last.big, c.y1 - c.y0 + 1); }
+        else rows.push({ y0: c.y0, y1: c.y1, px: c.px, big: c.y1 - c.y0 + 1 });
+      });
+      return rows.filter(r => r.big >= med * 0.5).map(r => ({ top: y + r.y0 / k, bottom: y + (r.y1 + 1) / k }));
+    }
+    // 裁出框起來的範圍（加白邊），輸出 JPEG；也回傳裡面每一行字的上下位置
+    function woPhotoCrop(rc, r) {
+      const x = Math.max(0, Math.floor(r.x)), y = Math.max(0, Math.floor(r.y));
+      const w = Math.max(1, Math.min(rc.width - x, Math.ceil(r.w))), h = Math.max(1, Math.min(rc.height - y, Math.ceil(r.h)));
+      const pad = 24;
       let out = null;
-      for (let i = 0; i < WO_PHOTO_EDGES.length; i++) {
-        const edge = WO_PHOTO_EDGES[i][0], q = WO_PHOTO_EDGES[i][1];
-        const k = Math.min(1, edge / Math.max(rw, rh));
-        const cw = Math.max(1, Math.round(rw * k)), ch = Math.max(1, Math.round(rh * k));
+      for (let i = 0; i < WO_CROP_EDGES.length; i++) {
+        const edge = WO_CROP_EDGES[i][0], q = WO_CROP_EDGES[i][1];
+        const k = Math.min(2, edge / Math.max(w, h));                 // 小塊最多放大 2 倍，字比較好認
+        const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
         const cv = document.createElement('canvas');
-        cv.width = cw; cv.height = ch;
+        cv.width = cw + pad * 2; cv.height = ch + pad * 2;
         const g = cv.getContext('2d');
-        g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); // 透明背景（PNG）轉成白底
-        g.save();
-        g.translate(cw / 2, ch / 2);
-        g.rotate(rot * Math.PI / 180);
-        const dw = Math.max(1, Math.round(img.w * k)), dh = Math.max(1, Math.round(img.h * k));
-        g.drawImage(img.src, -dw / 2, -dh / 2, dw, dh);
-        g.restore();
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(rc, x, y, w, h, pad, pad, cw, ch);
         const data = cv.toDataURL('image/jpeg', q);
-        out = { image: data.slice(data.indexOf(',') + 1), mime_type: 'image/jpeg', w: cw, h: ch };
+        out = { image: data.slice(data.indexOf(',') + 1), w: cv.width, h: cv.height };
         if (data.length <= WO_PHOTO_MAX_DATA) break;
       }
+      out.bands = woPhotoBands(rc, x, y, w, h);
       return out;
     }
-    // 先試原方向；橫的照片先試 90°、270°，直的照片先試 180°
-    function woPhotoOrder(img) { return img.w > img.h ? [0, 90, 270, 180] : [0, 180, 90, 270]; }
-    function woPhotoPost(img, rot) {
-      const pic = woPhotoRender(img, rot);
-      return invApiPost({ action: 'ocrWorkOrder', password: authPassword, image: pic.image, mime_type: pic.mime_type });
+    // 把兩欄的辨識結果配成「圖號,數量」：兩欄每一行的上下位置都知道時，依位置配對；不然依順序配對
+    function woPhotoPair(d, codeBands, qtyBands) {
+      const cl = Array.isArray(d.code_lines) ? d.code_lines : [], ql = Array.isArray(d.qty_lines) ? d.qty_lines : [];
+      const notes = [];
+      const codes = [], qtys = [];
+      cl.forEach((l, i) => (l.codes || []).forEach(c => codes.push({ code: c.code, fixed: !!c.fixed, li: i })));
+      let total = d.total == null ? null : d.total;
+      ql.forEach((l, i) => { if (l.total == null) (l.vals || []).forEach(v => qtys.push({ n: v.n, fixed: !!v.fixed, li: i, used: false })); });
+      const byY = Array.isArray(codeBands) && Array.isArray(qtyBands) && codeBands.length === cl.length && qtyBands.length === ql.length
+        && cl.every(l => (l.codes || []).length <= 1) && ql.every(l => (l.vals || []).length <= 1);
+      const rows = [];
+      if (byY) {
+        const mid = b => (b.top + b.bottom) / 2;
+        const cm = codes.map(c => mid(codeBands[c.li])), qm = qtys.map(q => mid(qtyBands[q.li]));
+        const gaps = cm.slice(1).map((v, i) => v - cm[i]).filter(v => v > 0).sort((a, b) => a - b);
+        const bh = codes.length ? codeBands[codes[0].li].bottom - codeBands[codes[0].li].top + 1 : 10;
+        const pitch = gaps.length ? gaps[gaps.length >> 1] : bh * 3;      // 一列的高度
+        // 照片有點斜時，數量欄整體會比 BC No. 欄高一點或低一點：先估出這個差距再配對
+        const offs = cm.map(v => { let o = null; qm.forEach(w => { if (Math.abs(w - v) < pitch / 2 && (o === null || Math.abs(w - v) < Math.abs(o))) o = w - v; }); return o; }).filter(o => o !== null).sort((a, b) => a - b);
+        const off = offs.length ? offs[offs.length >> 1] : 0;
+        const tol = Math.max(6, pitch * 0.4);
+        codes.forEach((c, ci) => {
+          let pick = null, dist = Infinity;
+          qtys.forEach((q, qi) => {
+            if (q.used) return;
+            const dd = Math.abs(qm[qi] - off - cm[ci]);
+            if (dd <= tol && dd < dist) { dist = dd; pick = q; }
+          });
+          if (pick) pick.used = true;
+          rows.push({ drawing: c.code, qty: pick ? pick.n : 1, row_no: null, fixed: c.fixed || !!(pick && pick.fixed), qty_guess: !pick, pair_guess: false });
+        });
+        let left = qtys.filter(q => !q.used);
+        const lastCode = codes.length ? codeBands[codes[codes.length - 1].li].bottom : 0;
+        const sumRows = rows.reduce((s, r) => s + r.qty, 0);
+        if (total == null && left.length === 1 && qtyBands[left[0].li].top > lastCode && left[0].n === sumRows) { total = left[0].n; left = []; } // 框到合計那格
+        if (left.length) notes.push(`數量欄有 ${left.length} 個數字沒對到任何圖號（${left.map(q => q.n).join('、')}），請核對`);
+      } else {
+        let qs = qtys.slice();
+        if (total == null && qs.length === codes.length + 1 && qs[qs.length - 1].n === qs.slice(0, -1).reduce((s, q) => s + q.n, 0)) { total = qs.pop().n; } // 框到合計那格
+        const diff = qs.length !== codes.length;
+        codes.forEach((c, i) => {
+          const q = qs[i] || null;
+          rows.push({ drawing: c.code, qty: q ? q.n : 1, row_no: null, fixed: c.fixed || !!(q && q.fixed), qty_guess: !q, pair_guess: diff && !!q });
+        });
+        if (diff) notes.push(`BC No. 讀到 ${codes.length} 列、數量讀到 ${qs.length} 個，列數不同，已依順序配對，請逐列核對`);
+      }
+      const nMiss = rows.filter(r => r.qty_guess).length;
+      if (byY && nMiss) notes.push(`有 ${nMiss} 列對不到數量，先放 1，請核對`);
+      const sum = rows.reduce((s, r) => s + r.qty, 0);
+      return {
+        rows, total, sum, total_check: total == null ? 'none' : (sum === total ? 'ok' : 'mismatch'), layout: 'crop', row_check: 'none', missing_nos: [],
+        pair_mode: byY ? 'y' : 'order', notes, cleaned: d.cleaned,
+        raw_text: '【BC No.】\n' + String(d.raw_code || '') + '\n【數量】\n' + String(d.raw_qty || '')
+      };
     }
     function woPhotoBusyShow(msg) {
       let ov = document.getElementById('woPhotoBusy');
@@ -5805,7 +5943,7 @@
         ov.setAttribute('aria-live', 'polite');
         ov.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-xs text-center space-y-3 shadow-2xl">
             <p class="wp-busy-msg text-sm text-gray-100 font-semibold"></p>
-            <p class="text-xs text-gray-400">約需 5～20 秒，請稍候</p>
+            <p class="text-xs text-gray-400">約需 5～30 秒，請稍候</p>
             <button type="button" class="wp-cancel bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-4 py-2 rounded-lg border border-gray-700 transition text-sm">取消</button>
           </div>`;
         ov.querySelector('.wp-cancel').addEventListener('click', () => { woPhotoToken++; woPhotoBusy = false; woPhotoBusyHide(); });
@@ -5814,61 +5952,279 @@
       ov.querySelector('.wp-busy-msg').textContent = msg || '辨識中…';
     }
     function woPhotoBusyHide() { const o = document.getElementById('woPhotoBusy'); if (o) o.remove(); }
+    // 選好照片：讀進來後打開框選畫面（append＝再拍一頁）
     async function woPhotoRun(file, append) {
-      if (!woPhotoCanUse() || woPhotoBusy) return;
-      if (!syncNowOnline()) { uiToast('目前沒有網路，拍照辨識要連線才能用', 'warn'); return; }
+      if (!woPhotoCanUse() || woPhotoBusy || woCrop) return;
       const my = ++woPhotoToken;
       woPhotoBusy = true;
-      woPhotoBusyShow('辨識中…');
-      let img = null, keep = false;
+      woPhotoBusyShow('讀取照片…');
+      let img = null;
       try {
         try { img = await woPhotoLoad(file); }
         catch (e) { if (my === woPhotoToken) uiToast('讀不到這張照片，請換一張或重拍', 'error'); return; }
-        if (my !== woPhotoToken) return;
-        const rots = woPhotoOrder(img);
-        let res = null, rot = 0, lastMsg = '';
-        for (let i = 0; i < rots.length; i++) {
-          if (i > 0) woPhotoBusyShow('讀不到圖號，轉 ' + rots[i] + '° 再試…');
-          let out;
-          try { out = await woPhotoPost(img, rots[i]); }
-          catch (e) { if (my === woPhotoToken) uiToast('連線失敗，請檢查網路後再拍一次', 'error'); return; }
-          if (my !== woPhotoToken) return;
-          if (handleAuthError(out)) return;
-          res = out; rot = rots[i];
-          if (out && out.status === 'success' && out.data) break;
-          lastMsg = (out && out.message) || '';
-          if (!(out && (out.code === 'OCR_NO_ROWS' || out.code === 'OCR_EMPTY'))) break; // 其他錯誤（沒授權、太大…）轉向也沒用
-        }
-        if (!res || res.status !== 'success' || !res.data) {
-          const noRows = res && (res.code === 'OCR_NO_ROWS' || res.code === 'OCR_EMPTY');
-          uiToast(noRows ? '四個方向都找不到「BC No.」圖號，請拍清楚、整張工作單入鏡再試' : (lastMsg || '辨識失敗，請再試一次'), 'error', 6000);
-          return;
-        }
-        woPhotoSetLast(img, rot); keep = true;
-        if (append && document.getElementById('woPhotoModal')) woPhotoAddPage(res.data, rot, false);
-        else woPhotoOpen(res.data, rot);
+        if (my !== woPhotoToken || !woPhotoCanUse()) { woPhotoRelease(img); return; }
+        woCropOpen(img, { append: !!append, replace: false });
       } finally {
-        if (!keep) woPhotoRelease(img);
         if (my === woPhotoToken) { woPhotoBusy = false; woPhotoBusyHide(); }
       }
     }
-    // 核對清單裡的「轉向重辨」：同一張照片再轉 90° 送一次，換掉最後一頁的列
-    async function woPhotoRetry() {
-      if (!woPhotoCanUse() || woPhotoBusy || !woPhotoLast) return;
+    // 核對清單裡的「重框這頁」：同一張照片重新框，換掉最後一頁的列
+    function woPhotoReframe() {
+      if (!woPhotoCanUse() || woPhotoBusy || woCrop || !woPhotoLast) return;
+      woCropOpen(woPhotoLast, { append: false, replace: true });
+    }
+
+    // ---------- v52：框選畫面 ----------
+    const WO_CROP_STEPS = [
+      { title: '第 1 步／共 2 步：框「BC No.」那一欄', hint: '用手指（或滑鼠）從第一列的圖號拖到最後一列，框住整欄圖號；不要框到型式車種。欄位太小可以按「＋」或用兩指放大。框錯就再拖一次，或按「重框」。', label: 'BC No.', color: '#3b82f6', fill: 'rgba(59,130,246,0.18)' },
+      { title: '第 2 步／共 2 步：框「數量」那一欄', hint: '一樣從第一列框到最後一列，框住整欄數量；不要框到型式車種和彈簧。框完按「開始辨識」。', label: '數量', color: '#22c55e', fill: 'rgba(34,197,94,0.18)' }
+    ];
+    function woCropOpen(img, opts) {
+      woCropClose(false);
+      const rot = opts.replace ? (img.rot || 0) : 0;
+      const rc = woPhotoRotCanvas(img, rot);
+      const keepRects = opts.replace && Array.isArray(img.rects) && img.rects.length === 2;
+      woCrop = { img, rot, rc, step: 1, rects: keepRects ? img.rects.map(r => r && Object.assign({}, r)) : [null, null], drag: null, scale: 1, zoom: 1, ptrs: new Map(), pinch: null, opts, owned: !opts.replace };
+      const ov = document.createElement('div');
+      ov.id = 'woCropModal';
+      ov.className = 'fixed inset-0 z-[82] bg-black/95 flex flex-col';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      ov.setAttribute('aria-label', '框選工作單欄位');
+      const btn = 'font-semibold px-3 py-2 rounded-lg transition text-sm';
+      const gray = 'bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 ' + btn;
+      ov.innerHTML = `<div class="px-3 pt-3 pb-2 space-y-1">
+          <p class="wc-step text-base font-bold text-gray-100" aria-live="polite"></p>
+          <p class="wc-hint text-xs text-gray-400"></p>
+          <p class="wc-rot-hint hidden text-xs text-amber-400">照片是橫的？先按「⟲ 左轉」或「⟳ 右轉」把字轉正再框（轉向後要重新框）。</p>
+        </div>
+        <div class="wc-stage relative flex-1 min-h-0 overflow-hidden px-2">
+          <canvas class="wc-canvas select-none block" style="touch-action:none;cursor:crosshair"></canvas>
+          <div class="absolute top-2 right-3 flex flex-col gap-2">
+            <button type="button" class="wc-zin w-10 h-10 rounded-full bg-gray-800/90 border border-gray-600 text-gray-100 text-lg font-bold" title="放大" aria-label="放大">＋</button>
+            <button type="button" class="wc-zout w-10 h-10 rounded-full bg-gray-800/90 border border-gray-600 text-gray-100 text-lg font-bold" title="縮小" aria-label="縮小">－</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-3 border-t border-gray-800">
+          <div class="flex gap-2">
+            <button type="button" class="wc-rotl ${gray}" title="照片往左轉 90°">⟲ 左轉</button>
+            <button type="button" class="wc-rotr ${gray}" title="照片往右轉 90°">⟳ 右轉</button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="wc-cancel ${gray}">取消</button>
+            <button type="button" class="wc-redo ${gray}">重框</button>
+            <button type="button" class="wc-back hidden ${gray}">上一步</button>
+            <button type="button" class="wc-next bg-blue-600 hover:bg-blue-500 text-gray-100 ${btn}">下一步</button>
+          </div>
+        </div>`;
+      document.body.appendChild(ov);
+      const cv = ov.querySelector('.wc-canvas');
+      const toImg = e => {
+        const r = cv.getBoundingClientRect();
+        const c = woCrop;
+        return { x: Math.max(0, Math.min(c.rc.width, (e.clientX - r.left) / r.width * c.rc.width)), y: Math.max(0, Math.min(c.rc.height, (e.clientY - r.top) / r.height * c.rc.height)) };
+      };
+      // 一指拖曳＝框；兩指＝放大縮小、移動（手機上欄位很窄，放大再框比較準）
+      const stage = ov.querySelector('.wc-stage');
+      const pinchInfo = () => {
+        const ps = Array.from(woCrop.ptrs.values());
+        return { mx: (ps[0].x + ps[1].x) / 2, my: (ps[0].y + ps[1].y) / 2, dist: Math.max(1, Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y)) };
+      };
+      cv.addEventListener('pointerdown', e => {
+        if (!woCrop || woPhotoBusy) return;
+        e.preventDefault();
+        try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+        woCrop.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (woCrop.ptrs.size >= 2) {                           // 第二指放下：不框了，改成放大／移動
+          woCrop.drag = null;
+          const pi = pinchInfo(), r = cv.getBoundingClientRect();
+          woCrop.pinch = { dist: pi.dist, zoom: woCrop.zoom, ix: (pi.mx - r.left) / woCrop.scale, iy: (pi.my - r.top) / woCrop.scale };
+          woCropDraw();
+          return;
+        }
+        const p = toImg(e);
+        woCrop.drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, id: e.pointerId };
+        woCropDraw();
+      });
+      cv.addEventListener('pointermove', e => {
+        const c = woCrop;
+        if (!c) return;
+        if (c.ptrs.has(e.pointerId)) c.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (c.pinch && c.ptrs.size >= 2) {
+          e.preventDefault();
+          const pi = pinchInfo();
+          woCropZoomTo(c.pinch.zoom * pi.dist / c.pinch.dist, c.pinch.ix, c.pinch.iy, pi.mx, pi.my);
+          return;
+        }
+        if (!c.drag || c.drag.id !== e.pointerId) return;
+        e.preventDefault();
+        const p = toImg(e); c.drag.x1 = p.x; c.drag.y1 = p.y;
+        woCropDraw();
+      });
+      const finish = e => {
+        const c = woCrop;
+        if (!c) return;
+        c.ptrs.delete(e.pointerId);
+        if (c.pinch) { if (c.ptrs.size < 2) c.pinch = null; return; }
+        if (!c.drag || c.drag.id !== e.pointerId) return;
+        const g = c.drag; c.drag = null;
+        if (e.type !== 'pointercancel') {
+          const p = toImg(e); g.x1 = p.x; g.y1 = p.y;
+          const r = { x: Math.min(g.x0, g.x1), y: Math.min(g.y0, g.y1), w: Math.abs(g.x1 - g.x0), h: Math.abs(g.y1 - g.y0) };
+          if (r.w * c.scale >= 10 && r.h * c.scale >= 10) c.rects[c.step - 1] = r; // 太小（點一下）不算
+        }
+        woCropUpdate();
+      };
+      const zoomBtn = f => {
+        const c = woCrop;
+        if (!c || woPhotoBusy) return;
+        const sr = stage.getBoundingClientRect(), r = cv.getBoundingClientRect();
+        const mx = sr.left + sr.width / 2, my = sr.top + sr.height / 2;
+        woCropZoomTo(c.zoom * f, (mx - r.left) / c.scale, (my - r.top) / c.scale, mx, my);
+      };
+      ov.querySelector('.wc-zin').addEventListener('click', () => zoomBtn(1.6));
+      ov.querySelector('.wc-zout').addEventListener('click', () => zoomBtn(1 / 1.6));
+      cv.addEventListener('pointerup', finish);
+      cv.addEventListener('pointercancel', finish);
+      cv.addEventListener('lostpointercapture', e => { if (woCrop) woCrop.ptrs.delete(e.pointerId); });
+      ov.querySelector('.wc-rotl').addEventListener('click', () => woCropRotate(-90));
+      ov.querySelector('.wc-rotr').addEventListener('click', () => woCropRotate(90));
+      ov.querySelector('.wc-cancel').addEventListener('click', () => woCropClose(true));
+      ov.querySelector('.wc-redo').addEventListener('click', () => { if (!woCrop || woPhotoBusy) return; woCrop.rects[woCrop.step - 1] = null; woCropUpdate(); });
+      ov.querySelector('.wc-back').addEventListener('click', () => { if (!woCrop || woPhotoBusy) return; woCrop.step = 1; woCropUpdate(); });
+      ov.querySelector('.wc-next').addEventListener('click', () => {
+        const c = woCrop;
+        if (!c || woPhotoBusy || !c.rects[c.step - 1]) return;
+        if (c.step === 1) { c.step = 2; woCropUpdate(); } else woCropSubmit();
+      });
+      window.addEventListener('resize', woCropLayout);
+      document.addEventListener('keydown', woCropKey, true);
+      woCropLayout();
+    }
+    function woCropKey(e) { if (e.key === 'Escape' && woCrop && !document.getElementById('woPhotoBusy')) { e.preventDefault(); e.stopPropagation(); woCropClose(true); } }
+    function woCropClose(release) {
+      const ov = document.getElementById('woCropModal');
+      if (ov) ov.remove();
+      window.removeEventListener('resize', woCropLayout);
+      document.removeEventListener('keydown', woCropKey, true);
+      const c = woCrop;
+      woCrop = null;
+      if (!c) return;
+      if (release && c.owned) woPhotoRelease(c.img);
+      try { c.rc.width = 0; c.rc.height = 0; } catch (e) {}
+    }
+    function woCropRotate(delta) {
+      const c = woCrop;
+      if (!c || woPhotoBusy) return;
+      c.rot = (c.rot + delta + 360) % 360;
+      try { c.rc.width = 0; } catch (e) {}
+      c.rc = woPhotoRotCanvas(c.img, c.rot);
+      c.rects = [null, null]; c.step = 1; c.drag = null; c.zoom = 1; c.pinch = null; c.ptrs.clear(); // 轉向後框的位置不對了，從第 1 步重框
+      woCropLayout();
+    }
+    function woCropLayout() {
+      const c = woCrop, ov = document.getElementById('woCropModal');
+      if (!c || !ov) return;
+      const stage = ov.querySelector('.wc-stage'), cv = ov.querySelector('.wc-canvas');
+      const aw = Math.max(50, stage.clientWidth - 16), ah = Math.max(50, stage.clientHeight - 8);
+      const fit = Math.min(aw / c.rc.width, ah / c.rc.height);
+      const s = fit * c.zoom;
+      const cssW = Math.max(1, Math.floor(c.rc.width * s)), cssH = Math.max(1, Math.floor(c.rc.height * s));
+      const dpr = Math.min(2, window.devicePixelRatio || 1, 4096 / Math.max(cssW, cssH)); // 放大時畫布不要太大（手機記憶體）
+      cv.style.width = cssW + 'px'; cv.style.height = cssH + 'px';
+      cv.style.margin = `${Math.max(0, (ah - cssH) / 2)}px auto 0`;   // 沒放大時置中
+      cv.width = Math.max(1, Math.round(cssW * dpr)); cv.height = Math.max(1, Math.round(cssH * dpr));
+      stage.style.overflow = c.zoom > 1.01 ? 'auto' : 'hidden';
+      c.scale = s;
+      woCropUpdate();
+    }
+    // 放大到 zoom 倍（1～5），讓照片上的 (ix, iy) 停在畫面上的 (mx, my)
+    function woCropZoomTo(zoom, ix, iy, mx, my) {
+      const c = woCrop, ov = document.getElementById('woCropModal');
+      if (!c || !ov) return;
+      c.zoom = Math.max(1, Math.min(5, zoom));
+      woCropLayout();
+      const stage = ov.querySelector('.wc-stage'), cv = ov.querySelector('.wc-canvas');
+      const sr = stage.getBoundingClientRect();
+      const left0 = cv.offsetLeft, top0 = cv.offsetTop;               // 畫布在可捲動區域裡的位置
+      stage.scrollLeft = Math.max(0, left0 + ix * c.scale - (mx - sr.left));
+      stage.scrollTop = Math.max(0, top0 + iy * c.scale - (my - sr.top));
+    }
+    function woCropUpdate() {
+      const c = woCrop, ov = document.getElementById('woCropModal');
+      if (!c || !ov) return;
+      const st = WO_CROP_STEPS[c.step - 1];
+      ov.querySelector('.wc-step').textContent = st.title;
+      ov.querySelector('.wc-step').style.color = st.color;
+      ov.querySelector('.wc-hint').textContent = st.hint;
+      ov.querySelector('.wc-rot-hint').classList.toggle('hidden', !(c.rc.width > c.rc.height));
+      ov.querySelector('.wc-back').classList.toggle('hidden', c.step === 1);
+      const next = ov.querySelector('.wc-next'), has = !!c.rects[c.step - 1];
+      next.textContent = c.step === 1 ? '下一步' : '開始辨識';
+      next.disabled = !has;
+      next.classList.toggle('opacity-50', !has);
+      woCropDraw();
+    }
+    function woCropDraw() {
+      const c = woCrop, ov = document.getElementById('woCropModal');
+      if (!c || !ov) return;
+      const cv = ov.querySelector('.wc-canvas'), g = cv.getContext('2d');
+      const k = cv.width / c.rc.width;
+      g.clearRect(0, 0, cv.width, cv.height);
+      g.drawImage(c.rc, 0, 0, cv.width, cv.height);
+      const box = (r, st, dashed) => {
+        g.save();
+        g.fillStyle = st.fill; g.fillRect(r.x * k, r.y * k, r.w * k, r.h * k);
+        g.strokeStyle = st.color; g.lineWidth = Math.max(2, 3 * (cv.width / Math.max(1, parseFloat(cv.style.width) || cv.width)));
+        if (dashed) g.setLineDash([8, 6]);
+        g.strokeRect(r.x * k, r.y * k, r.w * k, r.h * k);
+        if (!dashed) {
+          const fs = Math.max(12, Math.round(14 * cv.width / Math.max(1, parseFloat(cv.style.width) || cv.width)));
+          g.font = `bold ${fs}px sans-serif`;
+          const tw = g.measureText(st.label).width + 8;
+          const ty = Math.max(0, r.y * k - fs - 6);
+          g.fillStyle = st.color; g.fillRect(r.x * k, ty, tw, fs + 6);
+          g.fillStyle = '#fff'; g.fillText(st.label, r.x * k + 4, ty + fs);
+        }
+        g.restore();
+      };
+      c.rects.forEach((r, i) => { if (r && !(c.drag && i === c.step - 1)) box(r, WO_CROP_STEPS[i], false); });
+      if (c.drag) {
+        const d = c.drag;
+        box({ x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1), w: Math.abs(d.x1 - d.x0), h: Math.abs(d.y1 - d.y0) }, WO_CROP_STEPS[c.step - 1], true);
+      }
+    }
+    // 兩塊各裁成一張圖，一次送後端（後端各辨識一次）；失敗時框選畫面留著，可以重框或轉向再試
+    async function woCropSubmit() {
+      const c = woCrop;
+      if (!c || !woPhotoCanUse() || woPhotoBusy || !c.rects[0] || !c.rects[1]) return;
       if (!syncNowOnline()) { uiToast('目前沒有網路，拍照辨識要連線才能用', 'warn'); return; }
       const my = ++woPhotoToken;
       woPhotoBusy = true;
-      const rot = (woPhotoLast.rot + 90) % 360;
-      woPhotoBusyShow('轉 ' + rot + '° 重新辨識…');
+      woPhotoBusyShow('辨識中…（BC No. 和數量各辨識一次）');
       try {
+        let a, b;
+        try { a = woPhotoCrop(c.rc, c.rects[0]); b = woPhotoCrop(c.rc, c.rects[1]); }
+        catch (e) { uiToast('裁切照片失敗，請重框或換一張照片', 'error'); return; }
         let out;
-        try { out = await woPhotoPost(woPhotoLast, rot); }
+        try { out = await invApiPost({ action: 'ocrWorkOrderCols', password: authPassword, code_image: a.image, qty_image: b.image, mime_type: 'image/jpeg' }); }
         catch (e) { if (my === woPhotoToken) uiToast('連線失敗，請檢查網路後再試', 'error'); return; }
-        if (my !== woPhotoToken) return;
+        if (my !== woPhotoToken || woCrop !== c) return;
         if (handleAuthError(out)) return;
-        if (!out || out.status !== 'success' || !out.data) { uiToast(((out && out.message) || '這個方向讀不到') + '\n（維持原本的結果）', 'warn', 5000); return; }
-        woPhotoLast.rot = rot;
-        woPhotoAddPage(out.data, rot, true);
+        if (!out || out.status !== 'success' || !out.data) {
+          let msg = (out && out.message) || '辨識失敗，請再試一次';
+          if (/未知的操作指令/.test(msg)) msg = '後台還沒更新成可以框選辨識的版本（v52），請先更新後端';
+          uiToast(msg, 'error', 6000);
+          return;
+        }
+        const data = woPhotoPair(out.data, a.bands, b.bands);
+        const img = c.img, rot = c.rot, rects = c.rects.map(r => Object.assign({}, r)), opts = c.opts;
+        woCropClose(false);
+        woPhotoSetLast(img, rot); img.rects = rects;
+        const open = !!document.getElementById('woPhotoModal');
+        if (open && opts.replace) woPhotoAddPage(data, 0, true);
+        else if (open && opts.append) woPhotoAddPage(data, 0, false);
+        else woPhotoOpen(data, 0);
       } finally {
         if (my === woPhotoToken) { woPhotoBusy = false; woPhotoBusyHide(); }
       }
@@ -5884,9 +6240,9 @@
       if (woPhotoLast) { woPhotoRelease(woPhotoLast); woPhotoLast = null; }
       woPhotoPageNo = 0;
     }
-    function woPhotoKey(e) { if (e.key === 'Escape' && !document.getElementById('woPhotoBusy')) { e.preventDefault(); e.stopPropagation(); woPhotoClose(); } }
+    function woPhotoKey(e) { if (e.key === 'Escape' && !woCrop && !document.getElementById('woPhotoBusy')) { e.preventDefault(); e.stopPropagation(); woPhotoClose(); } }
     function woPhotoRowHtml(r) {
-      const warn = r.qty_guess ? '數量沒讀到，先放 1，請核對' : r.fixed ? '有字可能看錯（0／O、1／I、5／S、8／B），請核對' : '';
+      const warn = r.qty_guess ? '數量沒讀到，先放 1，請核對' : r.pair_guess ? '兩欄列數對不上，這列的數量可能配錯，請核對' : r.fixed ? '有字可能看錯（0／O、1／I、5／S、8／B），請核對' : '';
       const no = r.row_no == null ? '' : '#' + r.row_no;
       return `<div class="wp-row space-y-1" data-rowno="${invEsc(r.row_no == null ? '' : r.row_no)}">
           <div class="flex items-center gap-2">
@@ -5907,6 +6263,7 @@
       if (data.row_check === 'ok') out.push(`<p class="wp-seq text-xs text-green-400" data-state="ok">序號連續，沒有漏列</p>`);
       else if (data.row_check === 'gap') out.push(`<p class="wp-seq text-xs text-amber-400" data-state="gap">序號中間缺 ${invEsc((data.missing_nos || []).join('、'))}，可能漏讀，請對照原單補上</p>`);
       if (rot) out.push(`<p class="wp-rot text-xs text-gray-500">照片已自動轉 ${invEsc(rot)}° 辨識</p>`);
+      (Array.isArray(data.notes) ? data.notes : []).forEach(t => out.push(`<p class="wp-note text-xs text-amber-400">${invEsc(t)}</p>`)); // v52：框選配對的提示
       if (dupNos && dupNos.length) out.push(`<p class="wp-dup text-xs text-amber-400">序號 ${invEsc(dupNos.join('、'))} 前面已經有了，是不是重複拍到同一頁？</p>`);
       return out.join('');
     }
@@ -5974,7 +6331,7 @@
     }
     function woPhotoOpen(data, rot) {
       const old = document.getElementById('woPhotoModal');
-      if (old) { document.removeEventListener('keydown', woPhotoKey, true); old.remove(); } // 只換掉舊視窗，剛存的照片要留著給「轉向重辨」
+      if (old) { document.removeEventListener('keydown', woPhotoKey, true); old.remove(); } // 只換掉舊視窗，剛存的照片要留著給「重框這頁」
       woPhotoBusyHide();
       woPhotoPageNo = 0;
       const ov = document.createElement('div');
@@ -5994,7 +6351,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
             <div class="flex flex-wrap gap-2">
               <button type="button" class="wp-more bg-gray-800 hover:bg-gray-700 text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm">📷 再拍一頁</button>
-              <button type="button" class="wp-rotate bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm" title="照片橫的或倒的、讀得很亂時用">⟳ 轉向重辨</button>
+              <button type="button" class="wp-reframe bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm" title="框錯或讀不好時，用同一張照片重新框（換掉最後一頁）">重框這頁</button>
             </div>
             <div class="flex flex-wrap gap-2">
               <button type="button" class="wp-cancel bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-4 py-2 rounded-lg border border-gray-700 transition text-sm">取消</button>
@@ -6018,7 +6375,7 @@
       });
       ov.querySelector('.wp-cancel').addEventListener('click', woPhotoClose);
       ov.querySelector('.wp-more').addEventListener('click', () => woPhotoPick(true, true));
-      ov.querySelector('.wp-rotate').addEventListener('click', woPhotoRetry);
+      ov.querySelector('.wp-reframe').addEventListener('click', woPhotoReframe);
       ov.addEventListener('click', e => { if (e.target === ov) woPhotoClose(); });
       ov.querySelector('.wp-ok').addEventListener('click', () => {
         const lines = [];
