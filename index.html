@@ -601,6 +601,16 @@
           </div>
 
           <div id="woDrawingBox" class="space-y-2">
+            <!-- v50：拍照辨識（只有管理員看得到；後端也只收管理員） -->
+            <div id="woPhotoBar" class="hidden flex-wrap items-center gap-2">
+              <button type="button" id="woBtnPhoto" onclick="woPhotoPick(true)"
+                      class="bg-blue-600 hover:bg-blue-500 text-gray-100 text-sm font-semibold px-4 py-2 rounded-lg transition">📷 拍照</button>
+              <button type="button" id="woBtnPhotoPick" onclick="woPhotoPick(false)"
+                      class="bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 text-sm font-semibold px-4 py-2 rounded-lg border border-gray-700 transition">選照片</button>
+              <span class="text-xs text-gray-500">拍工作單，只讀「BC No.」和「數量」；第二頁沒標題也可以，確認後才會填進下面</span>
+              <input type="file" id="woPhotoCam" accept="image/*" capture="environment" class="hidden" onchange="woPhotoChosen(this)">
+              <input type="file" id="woPhotoFile" accept="image/*" class="hidden" onchange="woPhotoChosen(this)">
+            </div>
             <div class="hidden sm:flex items-center gap-2 text-xs font-medium text-gray-400">
               <span class="w-[4.5rem]">品牌</span><span class="flex-1">圖號,數量</span><span class="w-9"></span>
             </div>
@@ -5705,6 +5715,350 @@
       return api;
     }
 
+    // ---------- v50：拍照辨識工作單（只有管理員）----------
+    // 照片在手機／平板上先縮小，送到後端用 Google 文字辨識讀出「BC No.」和「數量」，
+    // 跳出可修改的核對清單，按「填入工作單」才放進下面的列；不會自動產生、也不會自動儲存。
+    // Google 文字辨識要求照片是正的：讀不到圖號時，網頁會自己把照片轉 90°／270°／180° 再送（最多 4 次）；
+    // 核對清單裡也有「轉向重辨」。有第二頁（沒標題）就按「再拍一頁」接在後面。
+    const WO_PHOTO_EDGES = [[2000, 0.85], [1600, 0.8], [1200, 0.75]]; // 長邊像素、JPEG 品質；太大就退一階
+    const WO_PHOTO_MAX_DATA = 1400000;                                 // 縮完的 base64 字數上限（約 1 MB；Google 建議 2 MB 以內）
+    let woPhotoToken = 0;
+    let woPhotoBusy = false;
+    let woPhotoAppendNext = false;
+    let woPhotoLast = null;   // 最近一張照片（還在核對時留著，給「轉向重辨」用）：{ src, w, h, rot }
+    let woPhotoPageNo = 0;
+    function woPhotoCanUse() { return authRole === 'A' && !!authPassword; }
+    function woPhotoApplyRole() {
+      const bar = document.getElementById('woPhotoBar');
+      if (bar) bar.classList.toggle('hidden', !woPhotoCanUse());
+      if (!woPhotoCanUse()) { woPhotoToken++; woPhotoBusy = false; woPhotoClose(); woPhotoBusyHide(); }
+    }
+    function woPhotoPick(camera, append) {
+      if (!woPhotoCanUse()) return;
+      if (woPhotoBusy) return;
+      if (!syncNowOnline()) { uiToast('目前沒有網路，拍照辨識要連線才能用', 'warn'); return; }
+      const inp = document.getElementById(camera ? 'woPhotoCam' : 'woPhotoFile');
+      if (!inp) return;
+      woPhotoAppendNext = !!append;
+      inp.value = '';
+      inp.click();
+    }
+    function woPhotoChosen(inp) {
+      const file = inp && inp.files && inp.files[0];
+      if (inp) inp.value = '';
+      const append = woPhotoAppendNext && !!document.getElementById('woPhotoModal');
+      woPhotoAppendNext = false;
+      if (file) woPhotoRun(file, append);
+    }
+    async function woPhotoLoad(file) {
+      let src = null, w = 0, h = 0;
+      try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); w = src.width; h = src.height; } catch (e) { src = null; }
+      if (!src) {
+        const url = URL.createObjectURL(file);
+        try {
+          src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('bad image')); im.src = url; });
+        } finally { URL.revokeObjectURL(url); }
+        w = src.naturalWidth; h = src.naturalHeight;
+      }
+      if (!w || !h) throw new Error('bad image');
+      return { src, w, h, rot: 0 };
+    }
+    function woPhotoRelease(img) { try { if (img && img.src && img.src.close) img.src.close(); } catch (e) {} }
+    // 縮小（長邊 2000 → 1600 → 1200，直到夠小）並轉到指定角度（順時針 0／90／180／270），輸出 JPEG
+    function woPhotoRender(img, rot) {
+      const sideways = rot % 180 !== 0;
+      const rw = sideways ? img.h : img.w, rh = sideways ? img.w : img.h;
+      let out = null;
+      for (let i = 0; i < WO_PHOTO_EDGES.length; i++) {
+        const edge = WO_PHOTO_EDGES[i][0], q = WO_PHOTO_EDGES[i][1];
+        const k = Math.min(1, edge / Math.max(rw, rh));
+        const cw = Math.max(1, Math.round(rw * k)), ch = Math.max(1, Math.round(rh * k));
+        const cv = document.createElement('canvas');
+        cv.width = cw; cv.height = ch;
+        const g = cv.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch); // 透明背景（PNG）轉成白底
+        g.save();
+        g.translate(cw / 2, ch / 2);
+        g.rotate(rot * Math.PI / 180);
+        const dw = Math.max(1, Math.round(img.w * k)), dh = Math.max(1, Math.round(img.h * k));
+        g.drawImage(img.src, -dw / 2, -dh / 2, dw, dh);
+        g.restore();
+        const data = cv.toDataURL('image/jpeg', q);
+        out = { image: data.slice(data.indexOf(',') + 1), mime_type: 'image/jpeg', w: cw, h: ch };
+        if (data.length <= WO_PHOTO_MAX_DATA) break;
+      }
+      return out;
+    }
+    // 先試原方向；橫的照片先試 90°、270°，直的照片先試 180°
+    function woPhotoOrder(img) { return img.w > img.h ? [0, 90, 270, 180] : [0, 180, 90, 270]; }
+    function woPhotoPost(img, rot) {
+      const pic = woPhotoRender(img, rot);
+      return invApiPost({ action: 'ocrWorkOrder', password: authPassword, image: pic.image, mime_type: pic.mime_type });
+    }
+    function woPhotoBusyShow(msg) {
+      let ov = document.getElementById('woPhotoBusy');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'woPhotoBusy';
+        ov.className = 'fixed inset-0 z-[85] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4';
+        ov.setAttribute('role', 'alertdialog');
+        ov.setAttribute('aria-live', 'polite');
+        ov.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-xs text-center space-y-3 shadow-2xl">
+            <p class="wp-busy-msg text-sm text-gray-100 font-semibold"></p>
+            <p class="text-xs text-gray-400">約需 5～20 秒，請稍候</p>
+            <button type="button" class="wp-cancel bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-4 py-2 rounded-lg border border-gray-700 transition text-sm">取消</button>
+          </div>`;
+        ov.querySelector('.wp-cancel').addEventListener('click', () => { woPhotoToken++; woPhotoBusy = false; woPhotoBusyHide(); });
+        document.body.appendChild(ov);
+      }
+      ov.querySelector('.wp-busy-msg').textContent = msg || '辨識中…';
+    }
+    function woPhotoBusyHide() { const o = document.getElementById('woPhotoBusy'); if (o) o.remove(); }
+    async function woPhotoRun(file, append) {
+      if (!woPhotoCanUse() || woPhotoBusy) return;
+      if (!syncNowOnline()) { uiToast('目前沒有網路，拍照辨識要連線才能用', 'warn'); return; }
+      const my = ++woPhotoToken;
+      woPhotoBusy = true;
+      woPhotoBusyShow('辨識中…');
+      let img = null, keep = false;
+      try {
+        try { img = await woPhotoLoad(file); }
+        catch (e) { if (my === woPhotoToken) uiToast('讀不到這張照片，請換一張或重拍', 'error'); return; }
+        if (my !== woPhotoToken) return;
+        const rots = woPhotoOrder(img);
+        let res = null, rot = 0, lastMsg = '';
+        for (let i = 0; i < rots.length; i++) {
+          if (i > 0) woPhotoBusyShow('讀不到圖號，轉 ' + rots[i] + '° 再試…');
+          let out;
+          try { out = await woPhotoPost(img, rots[i]); }
+          catch (e) { if (my === woPhotoToken) uiToast('連線失敗，請檢查網路後再拍一次', 'error'); return; }
+          if (my !== woPhotoToken) return;
+          if (handleAuthError(out)) return;
+          res = out; rot = rots[i];
+          if (out && out.status === 'success' && out.data) break;
+          lastMsg = (out && out.message) || '';
+          if (!(out && (out.code === 'OCR_NO_ROWS' || out.code === 'OCR_EMPTY'))) break; // 其他錯誤（沒授權、太大…）轉向也沒用
+        }
+        if (!res || res.status !== 'success' || !res.data) {
+          const noRows = res && (res.code === 'OCR_NO_ROWS' || res.code === 'OCR_EMPTY');
+          uiToast(noRows ? '四個方向都找不到「BC No.」圖號，請拍清楚、整張工作單入鏡再試' : (lastMsg || '辨識失敗，請再試一次'), 'error', 6000);
+          return;
+        }
+        woPhotoSetLast(img, rot); keep = true;
+        if (append && document.getElementById('woPhotoModal')) woPhotoAddPage(res.data, rot, false);
+        else woPhotoOpen(res.data, rot);
+      } finally {
+        if (!keep) woPhotoRelease(img);
+        if (my === woPhotoToken) { woPhotoBusy = false; woPhotoBusyHide(); }
+      }
+    }
+    // 核對清單裡的「轉向重辨」：同一張照片再轉 90° 送一次，換掉最後一頁的列
+    async function woPhotoRetry() {
+      if (!woPhotoCanUse() || woPhotoBusy || !woPhotoLast) return;
+      if (!syncNowOnline()) { uiToast('目前沒有網路，拍照辨識要連線才能用', 'warn'); return; }
+      const my = ++woPhotoToken;
+      woPhotoBusy = true;
+      const rot = (woPhotoLast.rot + 90) % 360;
+      woPhotoBusyShow('轉 ' + rot + '° 重新辨識…');
+      try {
+        let out;
+        try { out = await woPhotoPost(woPhotoLast, rot); }
+        catch (e) { if (my === woPhotoToken) uiToast('連線失敗，請檢查網路後再試', 'error'); return; }
+        if (my !== woPhotoToken) return;
+        if (handleAuthError(out)) return;
+        if (!out || out.status !== 'success' || !out.data) { uiToast(((out && out.message) || '這個方向讀不到') + '\n（維持原本的結果）', 'warn', 5000); return; }
+        woPhotoLast.rot = rot;
+        woPhotoAddPage(out.data, rot, true);
+      } finally {
+        if (my === woPhotoToken) { woPhotoBusy = false; woPhotoBusyHide(); }
+      }
+    }
+    function woPhotoSetLast(img, rot) {
+      if (woPhotoLast && woPhotoLast !== img) woPhotoRelease(woPhotoLast);
+      img.rot = rot;
+      woPhotoLast = img;
+    }
+    function woPhotoClose() {
+      const m = document.getElementById('woPhotoModal');
+      if (m) { document.removeEventListener('keydown', woPhotoKey, true); m.remove(); }
+      if (woPhotoLast) { woPhotoRelease(woPhotoLast); woPhotoLast = null; }
+      woPhotoPageNo = 0;
+    }
+    function woPhotoKey(e) { if (e.key === 'Escape' && !document.getElementById('woPhotoBusy')) { e.preventDefault(); e.stopPropagation(); woPhotoClose(); } }
+    function woPhotoRowHtml(r) {
+      const warn = r.qty_guess ? '數量沒讀到，先放 1，請核對' : r.fixed ? '有字可能看錯（0／O、1／I、5／S、8／B），請核對' : '';
+      const no = r.row_no == null ? '' : '#' + r.row_no;
+      return `<div class="wp-row space-y-1" data-rowno="${invEsc(r.row_no == null ? '' : r.row_no)}">
+          <div class="flex items-center gap-2">
+            <span class="wp-no w-9 shrink-0 text-right text-xs text-gray-500">${invEsc(no)}</span>
+            <input type="text" class="wp-line flex-1 min-w-0 bg-gray-950 border ${warn ? 'border-amber-500' : 'border-gray-700'} text-gray-100 rounded-lg px-3 py-2 text-base font-mono focus:outline-none focus:border-blue-500" value="${invEsc(r.drawing + ',' + r.qty)}" aria-label="圖號,數量" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+            <button type="button" class="wp-del w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:text-red-400 hover:bg-gray-800 transition" title="刪掉這一列" aria-label="刪掉這一列">✕</button>
+          </div>
+          ${warn ? `<p class="wp-warn text-xs text-amber-400 pl-11">${invEsc(warn)}</p>` : ''}
+          <p class="wp-err hidden text-xs text-red-400 pl-11" role="alert"></p>
+        </div>`;
+    }
+    // 這一頁的檢查提示：單上合計、序號是否連續（第二頁沒有合計就靠序號）、是否自動轉向
+    function woPhotoChecksHtml(data, rot, dupNos) {
+      const out = [];
+      if (data.total_check === 'ok') out.push(`<p class="wp-check text-xs text-green-400" data-state="ok">數量加起來 ${invEsc(data.sum)}，和單上合計相符</p>`);
+      else if (data.total_check === 'mismatch') out.push(`<p class="wp-check text-xs text-amber-400" data-state="mismatch">單上合計 ${invEsc(data.total)}，但辨識出來加起來是 ${invEsc(data.sum)}，可能漏列或看錯，請對照原單核對</p>`);
+      else out.push(`<p class="wp-check text-xs text-gray-500" data-state="none">這頁沒讀到合計，請自己對照原單核對</p>`);
+      if (data.row_check === 'ok') out.push(`<p class="wp-seq text-xs text-green-400" data-state="ok">序號連續，沒有漏列</p>`);
+      else if (data.row_check === 'gap') out.push(`<p class="wp-seq text-xs text-amber-400" data-state="gap">序號中間缺 ${invEsc((data.missing_nos || []).join('、'))}，可能漏讀，請對照原單補上</p>`);
+      if (rot) out.push(`<p class="wp-rot text-xs text-gray-500">照片已自動轉 ${invEsc(rot)}° 辨識</p>`);
+      if (dupNos && dupNos.length) out.push(`<p class="wp-dup text-xs text-amber-400">序號 ${invEsc(dupNos.join('、'))} 前面已經有了，是不是重複拍到同一頁？</p>`);
+      return out.join('');
+    }
+    function woPhotoPageHtml(data, pageNo, rot, dupNos) {
+      const rows = Array.isArray(data.rows) ? data.rows : [];
+      return `<div class="wp-page space-y-2" data-page="${pageNo}" data-total="${invEsc(data.total == null ? '' : data.total)}">
+          <p class="wp-page-title text-xs font-semibold text-gray-300 border-b border-gray-800 pb-1">第 ${pageNo} 頁（辨識出 ${rows.length} 列）</p>
+          <div class="space-y-0.5">${woPhotoChecksHtml(data, rot, dupNos)}</div>
+          ${rows.map(woPhotoRowHtml).join('')}
+        </div>`;
+    }
+    function woPhotoRefresh() {
+      const ov = document.getElementById('woPhotoModal');
+      if (!ov) return;
+      const n = ov.querySelectorAll('.wp-row').length;
+      ov.querySelector('.wp-count').textContent = String(n);
+      ov.querySelector('.wp-empty').classList.toggle('hidden', n > 0);
+      const ok = ov.querySelector('.wp-ok');
+      ok.disabled = n === 0;
+      ok.classList.toggle('opacity-50', n === 0);
+      woPhotoCheckTotals(ov); // v50：改過、刪過的列也要重新比對單上合計
+    }
+    // v50：用核對清單裡「目前」的數量重新比對單上合計（使用者改過、刪過列之後也會更新）；沒讀到合計的頁不動
+    function woPhotoCheckTotals(ov) {
+      ov.querySelectorAll('.wp-page').forEach(page => {
+        const t = page.dataset.total;
+        const el = page.querySelector('.wp-check');
+        if (!el || t === undefined || t === '') return;
+        const total = parseInt(t, 10);
+        let sum = 0;
+        page.querySelectorAll('.wp-line').forEach(inp => {
+          const v = woToHalf(inp.value).toUpperCase().trim();
+          if (!v) return;
+          const pr = woParseLine(v);
+          sum += pr.error || pr.empty ? 1 : pr.qty; // 寫錯的列先當 1，按「填入工作單」時會擋下來請改正
+        });
+        const okState = sum === total;
+        el.dataset.state = okState ? 'ok' : 'mismatch';
+        el.className = 'wp-check text-xs ' + (okState ? 'text-green-400' : 'text-amber-400');
+        el.textContent = okState
+          ? `數量加起來 ${sum}，和單上合計相符`
+          : `單上合計 ${total}，但清單加起來是 ${sum}，可能漏列或看錯，請對照原單核對`;
+      });
+    }
+    function woPhotoRaw(data) {
+      const raw = document.getElementById('woPhotoModal').querySelector('.wp-raw');
+      if (raw) raw.textContent = String(data.raw_text || '');
+    }
+    // 加一頁（replaceLast=true：換掉最後一頁，用在轉向重辨）
+    function woPhotoAddPage(data, rot, replaceLast) {
+      const ov = document.getElementById('woPhotoModal');
+      if (!ov) return;
+      const list = ov.querySelector('.wp-list');
+      if (replaceLast) {
+        const last = list.querySelector(`.wp-page[data-page="${woPhotoPageNo}"]`);
+        if (last) last.remove();
+      } else woPhotoPageNo++;
+      const have = new Set(Array.from(list.querySelectorAll('.wp-row')).map(r => r.dataset.rowno).filter(x => x !== ''));
+      const dup = (data.rows || []).map(r => r.row_no).filter(x => x != null && have.has(String(x)));
+      list.insertAdjacentHTML('beforeend', woPhotoPageHtml(data, woPhotoPageNo, rot, dup));
+      woPhotoRaw(data);
+      woPhotoRefresh();
+      const pg = list.querySelector(`.wp-page[data-page="${woPhotoPageNo}"]`);
+      if (pg) { try { pg.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+    }
+    function woPhotoOpen(data, rot) {
+      const old = document.getElementById('woPhotoModal');
+      if (old) { document.removeEventListener('keydown', woPhotoKey, true); old.remove(); } // 只換掉舊視窗，剛存的照片要留著給「轉向重辨」
+      woPhotoBusyHide();
+      woPhotoPageNo = 0;
+      const ov = document.createElement('div');
+      ov.id = 'woPhotoModal';
+      ov.className = 'fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4';
+      ov.setAttribute('role', 'dialog');
+      ov.setAttribute('aria-modal', 'true');
+      ov.setAttribute('aria-label', '拍照辨識結果');
+      ov.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl">
+          <div class="px-5 pt-5 pb-3 space-y-1">
+            <h3 class="text-base font-bold text-gray-100">拍照辨識結果：共 <span class="wp-count">0</span> 列</h3>
+            <p class="text-xs text-gray-400">只讀「BC No.」和「數量」。請對照原單改錯、刪掉多的列；有第二頁就按「再拍一頁」。確認後才填進工作單（不會自動產生或儲存）。</p>
+          </div>
+          <div class="wp-list flex-1 overflow-y-auto px-5 py-1 space-y-4"></div>
+          <p class="wp-empty hidden px-5 py-2 text-sm text-gray-500">沒有任何一列了</p>
+          <details class="px-5 pt-2"><summary class="text-xs text-gray-500 cursor-pointer">看最後一頁辨識出來的原文</summary><pre class="wp-raw mt-1 max-h-40 overflow-auto text-[11px] leading-snug text-gray-400 whitespace-pre-wrap bg-gray-950 border border-gray-800 rounded-lg p-2"></pre></details>
+          <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="wp-more bg-gray-800 hover:bg-gray-700 text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm">📷 再拍一頁</button>
+              <button type="button" class="wp-rotate bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm" title="照片橫的或倒的、讀得很亂時用">⟳ 轉向重辨</button>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="wp-cancel bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-4 py-2 rounded-lg border border-gray-700 transition text-sm">取消</button>
+              <button type="button" class="wp-ok bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold px-4 py-2 rounded-lg transition text-sm">填入工作單</button>
+            </div>
+          </div>
+        </div>`;
+      const list = ov.querySelector('.wp-list');
+      list.addEventListener('click', e => {
+        const b = e.target.closest('.wp-del');
+        if (b) { b.closest('.wp-row').remove(); woPhotoRefresh(); }
+      });
+      list.addEventListener('input', e => {
+        const inp = e.target.closest('.wp-line');
+        if (!inp) return;
+        const before = inp.value, after = woToHalf(before).toUpperCase();
+        if (after !== before) inp.value = after;
+        const er = inp.closest('.wp-row').querySelector('.wp-err');
+        er.classList.add('hidden'); inp.classList.remove('border-red-500');
+        woPhotoCheckTotals(ov);
+      });
+      ov.querySelector('.wp-cancel').addEventListener('click', woPhotoClose);
+      ov.querySelector('.wp-more').addEventListener('click', () => woPhotoPick(true, true));
+      ov.querySelector('.wp-rotate').addEventListener('click', woPhotoRetry);
+      ov.addEventListener('click', e => { if (e.target === ov) woPhotoClose(); });
+      ov.querySelector('.wp-ok').addEventListener('click', () => {
+        const lines = [];
+        let bad = null;
+        list.querySelectorAll('.wp-row').forEach(row => {
+          const inp = row.querySelector('.wp-line'), er = row.querySelector('.wp-err');
+          const v = woToHalf(inp.value).toUpperCase().trim();
+          if (!v) return;
+          const pr = woParseLine(v);
+          if (pr.error) {
+            er.textContent = pr.error; er.classList.remove('hidden'); inp.classList.add('border-red-500');
+            if (!bad) bad = inp;
+            return;
+          }
+          lines.push(pr.drawing + ',' + pr.qty);
+        });
+        if (bad) { bad.focus(); try { bad.scrollIntoView({ block: 'center' }); } catch (e) {} return; }
+        if (!lines.length) { uiToast('沒有可以填入的列', 'warn'); return; }
+        woPhotoFill(lines);
+        woPhotoClose();
+        uiToast(`已填入 ${lines.length} 列，請核對後再按「產生工作單」`, 'success', 4000);
+      });
+      document.body.appendChild(ov);
+      document.addEventListener('keydown', woPhotoKey, true);
+      woPhotoAddPage(data, rot, false);
+      const first = ov.querySelector('.wp-line') || ov.querySelector('.wp-cancel');
+      if (first) setTimeout(() => { try { first.focus(); } catch (e) {} }, 50);
+    }
+    // 把核對好的「圖號,數量」接在現有的列後面（空白列先拿掉）；只填入，不產生、不儲存
+    function woPhotoFill(lines) {
+      const wrap = document.getElementById('woRows');
+      Array.from(wrap.querySelectorAll('.wo-row')).forEach(r => { if (!r.querySelector('.wo-line').value.trim()) r.remove(); });
+      lines.forEach(l => {
+        addWoRow(false);
+        const inp = wrap.lastElementChild.querySelector('.wo-line');
+        inp.value = l;
+        inp.dispatchEvent(new Event('input', { bubbles: true })); // 跟手打一樣：標記有改過、存草稿
+      });
+    }
+
     // ---------- 工作單：儲存 ----------
     // 剛產生（或清掉）結果：重新允許儲存、換新的 request_id
     function woSetFresh() {
@@ -5821,6 +6175,7 @@
         if (onAdminTab) switchWoTab('log', view.classList.contains('hidden'));
       }
       wiApplyRole(); // TEMP v40 import：匯入舊資料按鈕只有管理員
+      woPhotoApplyRole(); // v50：拍照辨識只有管理員
       if (rdIsRendered('wlResult') && wlLastOrders) renderWorkOrderLog(wlLastOrders.orders, wlLastOrders.total, wlLastOrders.sizeQ, wlLastOrders.drawQ); // 刪除鈕跟著身分
     }
     function rdIsRendered(id) { const el = document.getElementById(id); return !!(el && el.childElementCount); }
