@@ -5976,15 +5976,15 @@
 
     // ---------- v52：框選畫面 ----------
     const WO_CROP_STEPS = [
-      { title: '第 1 步／共 2 步：框「BC No.」那一欄', hint: '用手指（或滑鼠）從第一列的圖號拖到最後一列，框住整欄圖號；不要框到型式車種。欄位太小可以按「＋」或用兩指放大。框錯就再拖一次，或按「重框」。', label: 'BC No.', color: '#3b82f6', fill: 'rgba(59,130,246,0.18)' },
-      { title: '第 2 步／共 2 步：框「數量」那一欄', hint: '一樣從第一列框到最後一列，框住整欄數量；不要框到型式車種和彈簧。框完按「開始辨識」。', label: '數量', color: '#22c55e', fill: 'rgba(34,197,94,0.18)' }
+      { title: '第 1 步／共 2 步：框「BC No.」那一欄', hint: '用手指（或滑鼠）從第一列的圖號拖到最後一列，框住整欄圖號；不要框到型式車種。欄位太小可以按「＋」或用兩指放大。框好後可以拉邊或角調整、按住框裡面移動；要重畫就在框外拖曳，或按「重框」。', label: 'BC No.', color: '#3b82f6', fill: 'rgba(59,130,246,0.18)' },
+      { title: '第 2 步／共 2 步：框「數量」那一欄', hint: '一樣從第一列框到最後一列，框住整欄數量；不要框到型式車種和彈簧。框好後一樣可以拉邊調整。框完按「開始辨識」。', label: '數量', color: '#22c55e', fill: 'rgba(34,197,94,0.18)' }
     ];
     function woCropOpen(img, opts) {
       woCropClose(false);
       const rot = opts.replace ? (img.rot || 0) : 0;
       const rc = woPhotoRotCanvas(img, rot);
       const keepRects = opts.replace && Array.isArray(img.rects) && img.rects.length === 2;
-      woCrop = { img, rot, rc, step: 1, rects: keepRects ? img.rects.map(r => r && Object.assign({}, r)) : [null, null], drag: null, scale: 1, zoom: 1, ptrs: new Map(), pinch: null, opts, owned: !opts.replace };
+      woCrop = { img, rot, rc, step: 1, rects: keepRects ? img.rects.map(r => r && Object.assign({}, r)) : [null, null], drag: null, adj: null, scale: 1, zoom: 1, ptrs: new Map(), pinch: null, opts, owned: !opts.replace };
       const ov = document.createElement('div');
       ov.id = 'woCropModal';
       ov.className = 'fixed inset-0 z-[82] bg-black/95 flex flex-col';
@@ -6019,12 +6019,14 @@
         </div>`;
       document.body.appendChild(ov);
       const cv = ov.querySelector('.wc-canvas');
-      const toImg = e => {
+      const toImg = (e, raw) => {
         const r = cv.getBoundingClientRect();
         const c = woCrop;
-        return { x: Math.max(0, Math.min(c.rc.width, (e.clientX - r.left) / r.width * c.rc.width)), y: Math.max(0, Math.min(c.rc.height, (e.clientY - r.top) / r.height * c.rc.height)) };
+        const x = (e.clientX - r.left) / r.width * c.rc.width, y = (e.clientY - r.top) / r.height * c.rc.height;
+        return raw ? { x, y } : { x: Math.max(0, Math.min(c.rc.width, x)), y: Math.max(0, Math.min(c.rc.height, y)) };
       };
-      // 一指拖曳＝框；兩指＝放大縮小、移動（手機上欄位很窄，放大再框比較準）
+      const isTouch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
+      // v53：一指在已有的框上＝拉把手改大小／框內移動；在框外拖曳＝重畫；兩指＝放大縮小、移動（手機上欄位很窄，放大再框比較準）
       const stage = ov.querySelector('.wc-stage');
       const pinchInfo = () => {
         const ps = Array.from(woCrop.ptrs.values());
@@ -6037,13 +6039,22 @@
         woCrop.ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (woCrop.ptrs.size >= 2) {                           // 第二指放下：不框了，改成放大／移動
           woCrop.drag = null;
+          woCropAdjEnd(true);                                   // 第一指剛開始拉的框要還原，兩指不改框
           const pi = pinchInfo(), r = cv.getBoundingClientRect();
           woCrop.pinch = { dist: pi.dist, zoom: woCrop.zoom, ix: (pi.mx - r.left) / woCrop.scale, iy: (pi.my - r.top) / woCrop.scale };
           woCropDraw();
           return;
         }
-        const p = toImg(e);
-        woCrop.drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, id: e.pointerId };
+        const p = toImg(e, true);
+        const cur = woCrop.rects[woCrop.step - 1], hit = cur && woCropHit(woCrop, cur, p, isTouch(e));
+        if (hit) {                                              // 抓到把手（邊／角）或框內：調整這一步的框
+          const o = hit.hx === 0 && hit.hy === 0 ? null : { x: hit.hx < 0 ? cur.x : cur.x + cur.w, y: hit.hy < 0 ? cur.y : cur.y + cur.h };
+          woCrop.adj = { id: e.pointerId, idx: woCrop.step - 1, hx: hit.hx, hy: hit.hy, start: Object.assign({}, cur), px: p.x, py: p.y, ox: o ? p.x - o.x : 0, oy: o ? p.y - o.y : 0 };
+          woCropDraw();
+          return;
+        }
+        const q = toImg(e);
+        woCrop.drag = { x0: q.x, y0: q.y, x1: q.x, y1: q.y, id: e.pointerId };
         woCropDraw();
       });
       cv.addEventListener('pointermove', e => {
@@ -6056,7 +6067,19 @@
           woCropZoomTo(c.pinch.zoom * pi.dist / c.pinch.dist, c.pinch.ix, c.pinch.iy, pi.mx, pi.my);
           return;
         }
-        if (!c.drag || c.drag.id !== e.pointerId) return;
+        if (c.adj && c.adj.id === e.pointerId) {
+          e.preventDefault();
+          woCropAdjMove(c, toImg(e, true));
+          woCropDraw();
+          return;
+        }
+        if (!c.drag || c.drag.id !== e.pointerId) {
+          if (!c.drag && !c.adj && e.pointerType === 'mouse') {  // 滑鼠移過去時換游標，讓人知道哪裡可以拉
+            const cur = c.rects[c.step - 1], h = cur && woCropHit(c, cur, toImg(e, true), false);
+            cv.style.cursor = !h ? 'crosshair' : (h.hx === 0 && h.hy === 0) ? 'move' : h.hx === 0 ? 'ns-resize' : h.hy === 0 ? 'ew-resize' : (h.hx === h.hy ? 'nwse-resize' : 'nesw-resize');
+          }
+          return;
+        }
         e.preventDefault();
         const p = toImg(e); c.drag.x1 = p.x; c.drag.y1 = p.y;
         woCropDraw();
@@ -6066,6 +6089,11 @@
         if (!c) return;
         c.ptrs.delete(e.pointerId);
         if (c.pinch) { if (c.ptrs.size < 2) c.pinch = null; return; }
+        if (c.adj && c.adj.id === e.pointerId) {
+          if (e.type === 'pointercancel') woCropAdjEnd(true); else { woCropAdjMove(c, toImg(e, true)); woCropAdjEnd(false); }
+          woCropUpdate();
+          return;
+        }
         if (!c.drag || c.drag.id !== e.pointerId) return;
         const g = c.drag; c.drag = null;
         if (e.type !== 'pointercancel') {
@@ -6101,6 +6129,40 @@
       document.addEventListener('keydown', woCropKey, true);
       woCropLayout();
     }
+    // ---------- v53：框好之後可以調整 ----------
+    // 看手指（或滑鼠）按在這一步的框的哪裡：{hx, hy} = -1 左／上邊，1 右／下邊，0 不在邊上；(0,0) = 框裡面（整框移動）；null = 離框夠遠（重畫）
+    // 觸控範圍比看到的圓點大（手指 24px、滑鼠 10px）；框外側整圈都能抓，框內側最多抓到邊長的 1/3，所以窄框中間還留得下「移動」的地方
+    function woCropHit(c, r, p, touch) {
+      const R = (touch ? 24 : 10) / Math.max(1e-6, c.scale);
+      const ax = Math.min(R, r.w / 3), ay = Math.min(R, r.h / 3);
+      if (p.x < r.x - R || p.x > r.x + r.w + R || p.y < r.y - R || p.y > r.y + r.h + R) return null;
+      const hx = p.x <= r.x + ax ? -1 : p.x >= r.x + r.w - ax ? 1 : 0;
+      const hy = p.y <= r.y + ay ? -1 : p.y >= r.y + r.h - ay ? 1 : 0;
+      return { hx, hy };
+    }
+    // 依手指位置改框：框不超出照片，也不小於 minW×minH（約 16 個螢幕像素）
+    function woCropAdjMove(c, p) {
+      const a = c.adj;
+      if (!a) return;
+      const W = c.rc.width, H = c.rc.height, s = a.start;
+      const mw = Math.min(W, 16 / Math.max(1e-6, c.scale)), mh = Math.min(H, 16 / Math.max(1e-6, c.scale));
+      let x0 = s.x, y0 = s.y, x1 = s.x + s.w, y1 = s.y + s.h;
+      if (a.hx === 0 && a.hy === 0) {
+        const dx = Math.max(-s.x, Math.min(W - s.w - s.x, p.x - a.px)), dy = Math.max(-s.y, Math.min(H - s.h - s.y, p.y - a.py));
+        x0 += dx; x1 += dx; y0 += dy; y1 += dy;
+      } else {
+        const px = p.x - a.ox, py = p.y - a.oy;
+        if (a.hx < 0) x0 = Math.max(0, Math.min(x1 - mw, px)); else if (a.hx > 0) x1 = Math.min(W, Math.max(x0 + mw, px));
+        if (a.hy < 0) y0 = Math.max(0, Math.min(y1 - mh, py)); else if (a.hy > 0) y1 = Math.min(H, Math.max(y0 + mh, py));
+      }
+      c.rects[a.idx] = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    }
+    function woCropAdjEnd(revert) {
+      const c = woCrop;
+      if (!c || !c.adj) return;
+      if (revert) c.rects[c.adj.idx] = c.adj.start;
+      c.adj = null;
+    }
     function woCropKey(e) { if (e.key === 'Escape' && woCrop && !document.getElementById('woPhotoBusy')) { e.preventDefault(); e.stopPropagation(); woCropClose(true); } }
     function woCropClose(release) {
       const ov = document.getElementById('woCropModal');
@@ -6119,7 +6181,7 @@
       c.rot = (c.rot + delta + 360) % 360;
       try { c.rc.width = 0; } catch (e) {}
       c.rc = woPhotoRotCanvas(c.img, c.rot);
-      c.rects = [null, null]; c.step = 1; c.drag = null; c.zoom = 1; c.pinch = null; c.ptrs.clear(); // 轉向後框的位置不對了，從第 1 步重框
+      c.rects = [null, null]; c.step = 1; c.drag = null; c.adj = null; c.zoom = 1; c.pinch = null; c.ptrs.clear(); // 轉向後框的位置不對了，從第 1 步重框
       woCropLayout();
     }
     function woCropLayout() {
@@ -6188,7 +6250,19 @@
         }
         g.restore();
       };
-      c.rects.forEach((r, i) => { if (r && !(c.drag && i === c.step - 1)) box(r, WO_CROP_STEPS[i], false); });
+      // 把手：四角一定有；邊的中點只在邊夠長（≥64px）時才畫，窄框（例如數量欄）不會被圓點蓋滿
+      const handles = (r, st) => {
+        const cs = cv.width / Math.max(1, parseFloat(cv.style.width) || cv.width);   // 畫布像素／螢幕像素
+        const sw = r.w * c.scale, sh = r.h * c.scale, rad = 8 * cs;
+        const pts = [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]];
+        if (sw >= 64) pts.push([r.x + r.w / 2, r.y], [r.x + r.w / 2, r.y + r.h]);
+        if (sh >= 64) pts.push([r.x, r.y + r.h / 2], [r.x + r.w, r.y + r.h / 2]);
+        g.save();
+        g.fillStyle = '#fff'; g.strokeStyle = st.color; g.lineWidth = 2.5 * cs;
+        pts.forEach(q => { g.beginPath(); g.arc(q[0] * k, q[1] * k, rad, 0, Math.PI * 2); g.fill(); g.stroke(); });
+        g.restore();
+      };
+      c.rects.forEach((r, i) => { if (r && !(c.drag && i === c.step - 1)) { box(r, WO_CROP_STEPS[i], false); if (i === c.step - 1) handles(r, WO_CROP_STEPS[i]); } });
       if (c.drag) {
         const d = c.drag;
         box({ x: Math.min(d.x0, d.x1), y: Math.min(d.y0, d.y1), w: Math.abs(d.x1 - d.x0), h: Math.abs(d.y1 - d.y0) }, WO_CROP_STEPS[c.step - 1], true);
