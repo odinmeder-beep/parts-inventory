@@ -6,7 +6,7 @@
   <title>配件庫存與尺寸查詢系統</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- 進銷存：相機掃描 QR 碼。v46 先隱藏；把下面改成 true 就會重新載入掃碼元件並顯示按鈕。 -->
+  <!-- 進銷存：相機掃描 QR 碼。先隱藏；把下面改成 true 就會重新載入掃碼元件並顯示按鈕。 -->
   <script>window.INV_QR_SCAN_ENABLED = false;</script>
   <style>
     /* 自訂深色模式滾動條 */
@@ -63,7 +63,7 @@
       body.sb-collapsed #btnOpenAdd > * + * { margin-left: 0 !important; }
     }
 
-    /* v45：離線同步狀態列、待同步清單（平板直放也要看得清楚、按鈕好按） */
+    /* 離線同步狀態列、待同步清單（平板直放也要看得清楚、按鈕好按） */
     #syncBanner { word-break: break-word; }
     #syncBanner button, #syncPanel button { min-height: 2.5rem; }
     #syncStaleNote { word-break: break-word; }
@@ -83,7 +83,7 @@
     .rv-table .rv-name { min-width: 8rem; max-width: 14rem; }
     .rv-table .rv-notes { min-width: 10rem; max-width: 20rem; }
     .rv-table .rv-idx { width: 3.5rem; text-align: center; }
-    /* v46：序號改成可點（到出入庫），手機和平板都顯示、好按 */
+    /* 序號改成可點（到出入庫），手機和平板都顯示、好按 */
     .qj-idx {
       display: inline-flex; align-items: center; justify-content: center;
       min-width: 2.5rem; min-height: 2.5rem; padding: 0 0.35rem;
@@ -152,7 +152,7 @@
 
     <!-- 左下角：新增資料按鈕（只有管理員看得到） -->
     <div id="addBtnWrap" class="hidden mt-8 pt-4 border-t border-gray-800 px-1">
-      <button id="btnOpenAdd" title="新增資料" onclick="collapseSidebar(); openAddModal()" 
+      <button id="btnOpenAdd" title="新增資料" onclick="collapseSidebar(); openAddModal()"
               class="w-full flex items-center justify-center space-x-2 bg-gray-800 hover:bg-green-600 text-gray-300 hover:text-gray-100 font-medium py-2.5 px-4 rounded-lg transition duration-200 border border-gray-700 hover:border-green-500 shadow-md">
         <!-- SVG + 圖示 -->
         <svg class="w-5 h-5 stroke-current" fill="none" viewBox="0 0 24 24">
@@ -165,12 +165,12 @@
 
   <!-- ==================== 右側主內容區 ==================== -->
   <main class="flex-1 p-4 md:p-8 overflow-y-auto flex flex-col">
-    <!-- v43：倉庫人員暫停中（只有管理員看得到） -->
+    <!-- 倉庫人員暫停中（只有管理員看得到） -->
     <div id="secBanner" role="status" class="hidden sticky top-0 z-40 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 bg-red-900/90 border border-red-700 text-red-100 rounded-lg px-4 py-2.5 text-sm">
       <span id="secBannerText" class="font-semibold"></span>
       <button type="button" onclick="secPromptAndSetPause(false)" class="bg-red-600 hover:bg-red-500 text-gray-100 text-xs font-semibold px-3 py-1.5 rounded-md transition">解除</button>
     </div>
-    <!-- v45：離線／待同步／同步失敗提示（平板直放也要看得清楚） -->
+    <!-- 離線／待同步／同步失敗提示（平板直放也要看得清楚） -->
     <div id="syncBanner" role="status" class="hidden sticky top-0 z-30 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-2.5 text-sm border"></div>
     <div id="syncStaleNote" class="hidden -mt-2 mb-4 rounded-lg px-4 py-2.5 text-sm bg-amber-950/50 border border-amber-800 text-amber-200">這是斷線前的資料，非即時資料</div>
     <div id="syncPanel" class="hidden mb-4 bg-gray-900 border border-gray-700 rounded-xl p-4 space-y-3 shadow-xl">
@@ -185,8 +185,8 @@
       <!-- 頁面標題與三個獨立搜尋按鈕 -->
       <div class="border-b border-gray-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <h1 class="text-2xl font-bold text-gray-100">配件資料查詢</h1>
-        
-        <!-- 🌟 三個選擇方塊  -->
+
+        <!-- 三個選擇方塊  -->
         <div class="flex bg-gray-900 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1">
           <button id="tabBtnPartNo" onclick="switchSearchTab('partNo')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">
             料號查詢
@@ -204,11 +204,11 @@
         </div>
       </div>
 
-      <!-- 🌟 搜尋卡片 1：料號查詢  -->
+      <!-- 搜尋卡片 1：料號查詢  -->
       <div id="searchBoxPartNo" class="hidden bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
         <div>
           <label for="inputPartNo" class="block text-xs font-medium text-gray-400 mb-1">料號</label>
-          <input type="text" id="inputPartNo" 
+          <input type="text" id="inputPartNo"
                  oninput="handlePartNoInput()"
                  onkeydown="if(event.key === 'Enter'){ event.preventDefault(); handleSearch('part_no'); }"
                  class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
@@ -227,11 +227,11 @@
         </div>
       </div>
 
-      <!-- 🌟 搜尋卡片 2：名稱查詢 -->
+      <!-- 搜尋卡片 2：名稱查詢 -->
       <div id="searchBoxName" class="hidden bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
         <div>
           <label for="inputName" class="block text-xs font-medium text-gray-400 mb-1">名稱</label>
-          <input type="text" id="inputName" 
+          <input type="text" id="inputName"
                  onkeydown="if(event.key === 'Enter'){ event.preventDefault(); handleSearch('name'); }"
                  class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
         </div>
@@ -246,26 +246,26 @@
         </div>
       </div>
 
-      <!-- 🌟 搜尋卡片 ：尺寸查詢  -->
+      <!-- 搜尋卡片 ：尺寸查詢  -->
       <div id="searchBoxSpec" class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label for="inputLength" class="block text-xs font-medium text-gray-400 mb-1">長度</label>
-            <input type="number" step="any" id="inputLength" placeholder="" 
+            <input type="number" step="any" id="inputLength" placeholder=""
                    oninput="handleSpecInput()"
                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); handleSpecSearch(); }"
                    class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
           </div>
           <div>
             <label for="inputInner" class="block text-xs font-medium text-gray-400 mb-1">內徑</label>
-            <input type="number" step="any" id="inputInner" placeholder="" 
+            <input type="number" step="any" id="inputInner" placeholder=""
                    oninput="handleSpecInput()"
                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); handleSpecSearch(); }"
                    class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
           </div>
           <div>
             <label for="inputOuter" class="block text-xs font-medium text-gray-400 mb-1">外徑</label>
-            <input type="number" step="any" id="inputOuter" placeholder="" 
+            <input type="number" step="any" id="inputOuter" placeholder=""
                    oninput="handleSpecInput()"
                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); handleSpecSearch(); }"
                    class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
@@ -285,7 +285,7 @@
         </div>
       </div>
 
-      <!-- 🌟 搜尋卡片 4：進階查詢（條件產生器，只有管理員） -->
+      <!-- 搜尋卡片 4：進階查詢（條件產生器，只有管理員） -->
       <div id="searchBoxAdv" class="hidden bg-gray-900 border border-gray-800 rounded-xl p-4 sm:p-5 space-y-4 shadow-xl">
         <div id="advTopJoinWrap" class="hidden flex flex-wrap items-center gap-2 text-sm text-gray-400">
           <span>群組之間：</span>
@@ -313,7 +313,7 @@
 
       <!-- 狀態提示：無結果 -->
       <div id="notFound" class="hidden bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">
-        ❌ 查無符合條件的配件資料，請調整條件後重試。
+        查無符合條件的配件資料，請調整條件後重試。
       </div>
 
       <!-- 查詢結果列表容器 -->
@@ -340,10 +340,10 @@
         </div>
       </div>
 
-      <!-- 🌟 子頁 1：出入庫 -->
+      <!-- 子頁 1：出入庫 -->
       <div id="invBoxScan" class="space-y-4">
 
-        <!-- 掃描器卡片（v46：QR 掃描先隱藏，手動輸入料號仍可使用） -->
+        <!-- 掃描器卡片（QR 掃描先隱藏，手動輸入料號仍可使用） -->
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="flex items-center justify-end">
             <span id="invScanStatus" class="hidden"></span>
@@ -405,7 +405,7 @@
               <p id="invPartLoc" class="font-mono font-extrabold text-gray-100 mt-0.5">-</p>
             </div>
           </div>
-          <div id="invLowWarn" class="hidden bg-amber-950/40 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">⚠️ 目前庫存已低於安全庫存</div>
+          <div id="invLowWarn" class="hidden bg-amber-950/40 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">目前庫存已低於安全庫存</div>
           <div id="invPartReturn" class="hidden bg-gray-950 p-2.5 rounded border border-gray-800"></div>
 
           <!-- 異動類型 -->
@@ -474,7 +474,7 @@
         </div>
       </div>
 
-      <!-- 🌟 子頁：出入庫總覽（管理員、倉庫人員；含今日異動，可刪除一筆） -->
+      <!-- 子頁：出入庫總覽（管理員、倉庫人員；含今日異動，可刪除一筆） -->
       <div id="invBoxOverview" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="flex flex-wrap gap-2 text-xs font-semibold">
@@ -517,7 +517,7 @@
         <div id="invLookupResult" class="space-y-4"></div>
       </div>
 
-      <!-- 🌟 子頁 3：低庫存清單 -->
+      <!-- 子頁 3：低庫存清單 -->
       <div id="invBoxLow" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-3 shadow-xl">
           <p class="text-sm text-gray-400">列出「目前庫存 ≤ 安全庫存」的配件（只計算有設定安全庫存的料號）。</p>
@@ -525,7 +525,7 @@
         </div>
         <div id="invLowResult" class="space-y-2"></div>
       </div>
-      <!-- 🌟 子頁 4：回廠日期（管理員、倉庫人員） -->
+      <!-- 子頁 4：回廠日期（管理員、倉庫人員） -->
       <div id="invBoxReturns" class="hidden space-y-6">
         <!-- 查詢（所有人） -->
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
@@ -567,7 +567,7 @@
         </div>
       </div>
 
-      <!-- 🌟 子頁 1：工作單 -->
+      <!-- 子頁 1：工作單 -->
       <div id="woBoxForm" class="space-y-6">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div id="woEditBanner" class="hidden flex flex-wrap items-center justify-between gap-2 bg-gray-800 border border-blue-600 rounded-lg px-3 py-2" role="status">
@@ -601,7 +601,7 @@
           </div>
 
           <div id="woDrawingBox" class="space-y-2">
-            <!-- v50：拍照辨識（只有管理員看得到；後端也只收管理員） -->
+            <!-- 拍照辨識（只有管理員看得到；後端也只收管理員） -->
             <div id="woPhotoBar" class="hidden flex-wrap items-center gap-2">
               <button type="button" id="woBtnPhoto" onclick="woPhotoPick(true)"
                       class="bg-blue-600 hover:bg-blue-500 text-gray-100 text-sm font-semibold px-4 py-2 rounded-lg transition">拍照</button>
@@ -634,7 +634,7 @@
         <div id="woResult" class="space-y-6"></div>
       </div>
 
-      <!-- 🌟 子頁 2：工作單紀錄 -->
+      <!-- 子頁 2：工作單紀錄 -->
       <div id="woBoxLog" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="flex flex-wrap gap-2 text-xs font-semibold">
@@ -698,7 +698,7 @@
         <div id="wlResult" class="space-y-3"></div>
       </div>
 
-      <!-- 🌟 子頁 3：統計 -->
+      <!-- 子頁 3：統計 -->
       <div id="woBoxStats" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="grid grid-cols-2 gap-3">
@@ -720,7 +720,7 @@
         <div id="wsResult" class="space-y-3"></div>
       </div>
 
-      <!-- 🌟 子頁 4：分析（圖表） -->
+      <!-- 子頁 4：分析（圖表） -->
       <div id="woBoxAnalysis" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="flex flex-wrap gap-2 text-xs font-semibold">
@@ -749,29 +749,28 @@
         <div id="waResult" class="space-y-4"></div>
       </div>
     </div>
-    <!-- v57：版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v58</p>
+    <!-- 版本號（頁面最下方，每一頁都看得到） -->
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v60</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
   <div id="addModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-2xl p-6 space-y-5 shadow-2xl overflow-y-auto max-h-[92vh]">
-      
+
       <!-- 彈窗頂部標題 -->
       <div class="flex justify-between items-center border-b border-gray-800 pb-4">
         <div class="flex items-center space-x-2.5">
-          <span class="text-xl">➕</span>
           <h3 class="text-lg font-bold text-gray-100 tracking-wide">新增配件資料</h3>
         </div>
         <button onclick="closeAddModal()" class="text-gray-400 hover:text-gray-100 text-2xl font-bold leading-none p-1 rounded-lg hover:bg-gray-800 transition">&times;</button>
       </div>
 
-      <!-- 彈窗內容：現有資料（右側「新增資料區」已移除） -->
+      <!-- 彈窗內容：現有資料 -->
       <div class="grid grid-cols-1 gap-6 items-stretch">
-        
+
         <!-- 左側：現有資料 (輸入料號後自動代入與修改) -->
         <div class="flex flex-col bg-gray-950/60 border border-gray-800 rounded-xl p-5 space-y-4">
-          
+
           <!-- 標題與狀態標籤 -->
           <div class="flex items-center justify-between border-b border-gray-800 pb-3">
             <div class="flex items-center space-x-2">
@@ -801,7 +800,7 @@
               </div>
               <!-- 修改 / 新增 / 儲存 / 取消 按鈕群 (取代原本的查詢按鈕) -->
               <div id="existActionArea" class="flex items-center gap-1.5">
-                <button id="btnEditExist" type="button" onclick="handleEditClick()" 
+                <button id="btnEditExist" type="button" onclick="handleEditClick()"
                         class="bg-amber-600 hover:bg-amber-500 text-gray-100 text-sm font-semibold px-4 py-2 rounded-lg transition flex items-center space-x-1.5 shadow-md shadow-amber-600/20">
                   <svg id="btnEditIcon" class="w-4 h-4 stroke-current" fill="none" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
@@ -809,7 +808,7 @@
                   <span id="btnEditText">修改</span>
                 </button>
 
-                <button id="btnSaveExist" type="button" onclick="saveExistingDataChanges()" 
+                <button id="btnSaveExist" type="button" onclick="saveExistingDataChanges()"
                         class="hidden bg-green-600 hover:bg-green-500 text-gray-100 text-sm font-semibold px-3.5 py-2 rounded-lg transition flex items-center space-x-1 shadow-md shadow-green-600/20">
                   <svg class="w-4 h-4 stroke-current" fill="none" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>
@@ -817,7 +816,7 @@
                   <span id="saveBtnText">儲存</span>
                 </button>
 
-                <button id="btnCancelExist" type="button" onclick="cancelExistingDataEdit()" 
+                <button id="btnCancelExist" type="button" onclick="cancelExistingDataEdit()"
                         class="hidden bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-medium px-3 py-2 rounded-lg transition">
                   <span>取消</span>
                 </button>
@@ -829,17 +828,17 @@
 
           <!-- 代入之現有資料欄位 -->
           <div class="space-y-3 text-xs">
-            
+
             <!-- 料號與名稱 -->
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="block font-medium text-gray-400 mb-1">料號 (part_no)</label>
-                <input type="text" id="existPartNo" readonly placeholder="-" 
+                <input type="text" id="existPartNo" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 font-mono font-medium rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">名稱 (name)</label>
-                <input type="text" id="existName" readonly placeholder="-" 
+                <input type="text" id="existName" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
             </div>
@@ -848,12 +847,12 @@
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="block font-medium text-gray-400 mb-1">種類 (category)</label>
-                <input type="text" id="existCategory" readonly placeholder="-" 
+                <input type="text" id="existCategory" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">規格 (長*內*外，自動帶出)</label>
-                <input type="text" id="existSpec" readonly placeholder="-" 
+                <input type="text" id="existSpec" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
             </div>
@@ -862,32 +861,32 @@
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="block font-medium text-gray-400 mb-1">長度 (length)</label>
-                <input type="text" id="existLength" readonly placeholder="-" 
+                <input type="text" id="existLength" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">內徑 (inner_dia)</label>
-                <input type="text" id="existInner" readonly placeholder="-" 
+                <input type="text" id="existInner" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">外徑 (outer_dia)</label>
-                <input type="text" id="existOuter" readonly placeholder="-" 
+                <input type="text" id="existOuter" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">長度2 (length2)</label>
-                <input type="text" id="existLength2" readonly placeholder="-" 
+                <input type="text" id="existLength2" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">內徑2 (inner_dia2)</label>
-                <input type="text" id="existInner2" readonly placeholder="-" 
+                <input type="text" id="existInner2" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">外徑2 (outer_dia2)</label>
-                <input type="text" id="existOuter2" readonly placeholder="-" 
+                <input type="text" id="existOuter2" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
             </div>
@@ -896,12 +895,12 @@
             <div class="grid grid-cols-2 gap-3">
               <div>
                 <label class="block font-medium text-gray-400 mb-1">當前儲位 (location_in)</label>
-                <input type="text" id="existLocIn" readonly placeholder="-" 
+                <input type="text" id="existLocIn" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 font-semibold rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
               <div>
                 <label class="block font-medium text-gray-400 mb-1">組裝位置 (location_out)</label>
-                <input type="text" id="existLocOut" readonly placeholder="-" 
+                <input type="text" id="existLocOut" readonly placeholder="-"
                        class="w-full bg-gray-900 border border-gray-800 text-gray-100 font-semibold rounded px-3 py-1.5 focus:outline-none cursor-default">
               </div>
             </div>
@@ -909,14 +908,14 @@
             <!-- 詳細規格 -->
             <div>
               <label class="block font-medium text-gray-400 mb-1">詳細規格 (自動帶出)</label>
-              <input type="text" id="existSpecDetail" readonly placeholder="-" 
+              <input type="text" id="existSpecDetail" readonly placeholder="-"
                      class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default">
             </div>
 
             <!-- 備註說明 -->
             <div>
               <label class="block font-medium text-gray-400 mb-1">備註說明 (notes)</label>
-              <textarea id="existNotes" rows="2" readonly placeholder="-" 
+              <textarea id="existNotes" rows="2" readonly placeholder="-"
                         class="w-full bg-gray-900 border border-gray-800 text-gray-100 rounded px-3 py-1.5 focus:outline-none cursor-default resize-none"></textarea>
             </div>
 
@@ -958,15 +957,15 @@
                oncopy="return false" oncut="return false" ondragstart="return false"
                onkeydown="if(event.key === 'Enter'){ event.preventDefault(); verifyAdminPassword(); }"
                class="ui-mask w-full bg-gray-950 border border-gray-700 focus:border-amber-500 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-amber-500">
-        <p id="passwordErrorMsg" class="hidden text-xs text-red-400 pt-1">❌ 密碼錯誤，請重新輸入！</p>
+        <p id="passwordErrorMsg" class="hidden text-xs text-red-400 pt-1">密碼錯誤，請重新輸入！</p>
       </div>
 
       <div class="flex gap-2 pt-2">
-        <button type="button" onclick="closePasswordModal()" 
+        <button type="button" onclick="closePasswordModal()"
                 class="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold py-2 rounded-lg transition">
           取消
         </button>
-        <button id="btnSubmitPassword" type="button" onclick="verifyAdminPassword()" 
+        <button id="btnSubmitPassword" type="button" onclick="verifyAdminPassword()"
                 class="flex-1 bg-amber-600 hover:bg-amber-500 text-gray-100 text-sm font-semibold py-2 rounded-lg transition shadow-md shadow-amber-600/30 flex items-center justify-center space-x-1">
           <span>登入</span>
         </button>
@@ -1069,9 +1068,6 @@
     </div>
   </div>
 
-  <!-- 進銷存：提示訊息 -->
-  <div id="invToast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-lg text-sm font-semibold shadow-2xl"></div>
-
   <!-- ==================== JavaScript 邏輯 ==================== -->
   <script>
     // ==================== 共用：頁面內提示、確認框、處理中（取代瀏覽器內建 alert / confirm） ====================
@@ -1098,7 +1094,7 @@
     }
     // 取代 alert：錯誤用紅色，其他提醒用黃色
     function uiAlert(msg) {
-      uiToast(msg, /❌|失敗|無法|錯誤/.test(String(msg)) ? 'error' : 'warn');
+      uiToast(msg, /失敗|無法|錯誤/.test(String(msg)) ? 'error' : 'warn');
     }
     // uiConfirm(訊息, { okText, cancelText, danger, title, altText, altDanger }) → Promise<true/false/'alt'>；Esc＝取消、Enter＝確認；有 altText 時多一個按鈕，按了回傳 'alt'
     let uiConfirmClose = null;
@@ -1490,8 +1486,8 @@
         btn.type = 'button';
         const isActive = item.part_no === activePartNo;
         btn.className = `px-2.5 py-1 rounded-lg text-xs transition border flex items-center gap-1.5 shadow-sm ${
-          isActive 
-            ? 'bg-blue-600 border-blue-500 text-gray-100 font-medium shadow-blue-600/30' 
+          isActive
+            ? 'bg-blue-600 border-blue-500 text-gray-100 font-medium shadow-blue-600/30'
             : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700 hover:text-gray-100'
         }`;
 
@@ -1553,7 +1549,7 @@
     function showPartNoSuggestionsEmpty() {
       const container = document.getElementById('partNoSuggestions');
       if (!container) return;
-      container.innerHTML = `<span class="text-xs text-gray-500 py-0.5">⚠️ 無相符料號搜尋結果</span>`;
+      container.innerHTML = `<span class="text-xs text-gray-500 py-0.5">無相符料號搜尋結果</span>`;
       container.classList.remove('hidden');
     }
 
@@ -1638,8 +1634,8 @@
         btn.type = 'button';
         const isActive = item.part_no === activePartNo;
         btn.className = `px-2.5 py-1 rounded-lg text-xs transition border flex items-center gap-1.5 shadow-sm ${
-          isActive 
-            ? 'bg-blue-600 border-blue-500 text-gray-100 font-medium shadow-blue-600/30' 
+          isActive
+            ? 'bg-blue-600 border-blue-500 text-gray-100 font-medium shadow-blue-600/30'
             : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700 hover:text-gray-100'
         }`;
 
@@ -1670,8 +1666,8 @@
           renderSpecSuggestions(dataList, item.part_no);
 
           // 同步在下方查詢結果區呈現該配件詳細卡片
-          const matchedItems = dataList.filter(d => 
-            (partSpec(d) && partSpec(d) === partSpec(item)) || 
+          const matchedItems = dataList.filter(d =>
+            (partSpec(d) && partSpec(d) === partSpec(item)) ||
             (d.part_no === item.part_no)
           );
           renderResultList(matchedItems.length > 0 ? matchedItems : [item]);
@@ -1708,7 +1704,7 @@
     function showSpecSuggestionsEmpty() {
       const container = document.getElementById('specSuggestions');
       if (!container) return;
-      container.innerHTML = `<span class="text-xs text-gray-500 py-0.5">⚠️ 無相符尺寸搜尋結果</span>`;
+      container.innerHTML = `<span class="text-xs text-gray-500 py-0.5">無相符尺寸搜尋結果</span>`;
       container.classList.remove('hidden');
     }
 
@@ -1735,8 +1731,7 @@
       try { localStorage.setItem('resultView', v); } catch (e) {}
     }
 
-
-    // ---------- v46：查詢結果點序號 → 出入庫，存完或按返回再回到原本的查詢 ----------
+    // ---------- 查詢結果點序號 → 出入庫，存完或按返回再回到原本的查詢 ----------
     let qjState = null;
     let qjEntering = false;
 
@@ -2195,7 +2190,7 @@
         .replace(/[^A-Z0-9.]/g, '')
         .replace(/\./g, () => { if (dot) return ''; dot = true; return '.'; });
     }
-    // 數字欄的值：「0～5 個英文字母＋數字」→ { p: 英文開頭（沒有是 ''）, n: 數字 }；不是就 null（跟後端 v38 adv_parseNum_ strict 一樣）
+    // 數字欄的值：「0～5 個英文字母＋數字」→ { p: 英文開頭（沒有是 ''）, n: 數字 }；不是就 null（跟後端 adv_parseNum_ strict 一樣）
     // 只打數字：跟所有儲存格比（12 也找得到 M12）；有英文開頭（M12）：只跟同樣開頭的比
     function advParseNum(v) {
       const s = String(v || '').replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/[\s\u3000]+/g, '').toUpperCase();
@@ -2456,27 +2451,78 @@
     const ROLE_LABELS = { A: '管理員', B: '倉庫人員', C: '現場人員（僅查詢）' };
     const AUTH_STORE_ROLE = 'parts_auth_role';
     const AUTH_STORE_PWD = 'parts_auth_pwd';
+    const AUTH_STORE_AT = 'parts_auth_at'; // 這次登入的時間（毫秒）；登入時間限制從這裡開始算，不是閒置時間
+    const AUTH_MAX_MS = { A: 60 * 60 * 1000, B: 12 * 60 * 60 * 1000 }; // 管理員登入滿 1 小時、倉庫人員滿 12 小時自動登出
+    const AUTH_EXPIRED_MSG = '登入已超過時限，請重新登入';
     let authRole = 'C';
     let authPassword = '';
+    let authLoginAt = 0;
+    let authExpireTimer = 0;
     let loginCallback = null; // 登入成功後要接著做的事（例如進入編輯、盤點送出）
 
     function loadAuth() {
       const r = localStorage.getItem(AUTH_STORE_ROLE);
       const p = localStorage.getItem(AUTH_STORE_PWD);
-      if ((r === 'A' || r === 'B') && p) { authRole = r; authPassword = p; }
-      else { authRole = 'C'; authPassword = ''; }
+      if ((r === 'A' || r === 'B') && p) { authRole = r; authPassword = p; authLoginAt = Number(localStorage.getItem(AUTH_STORE_AT)) || 0; }
+      else { authRole = 'C'; authPassword = ''; authLoginAt = 0; }
     }
 
-    function saveAuth(role, pwd) {
+    // keepTime = true：只是換身分（背景確認時角色變了），不重算登入時間
+    function saveAuth(role, pwd, keepTime) {
       authRole = role; authPassword = pwd;
       localStorage.setItem(AUTH_STORE_ROLE, role);
       localStorage.setItem(AUTH_STORE_PWD, pwd);
+      if (!keepTime || !authLoginAt) authLoginAt = Date.now();
+      localStorage.setItem(AUTH_STORE_AT, String(authLoginAt));
+      authArmTimer();
     }
 
     function clearAuth() {
-      authRole = 'C'; authPassword = '';
+      authRole = 'C'; authPassword = ''; authLoginAt = 0;
+      clearTimeout(authExpireTimer); authExpireTimer = 0;
       localStorage.removeItem(AUTH_STORE_ROLE);
       localStorage.removeItem(AUTH_STORE_PWD);
+      localStorage.removeItem(AUTH_STORE_AT);
+    }
+
+    // 登入時限。從登入那一刻算起（不是閒置時間）。舊版登入的裝置沒有登入時間，第一次打開時從那一刻開始算。
+    function authIsExpired() {
+      if (authRole !== 'A' && authRole !== 'B') return false;
+      if (!authLoginAt) { authLoginAt = Date.now(); try { localStorage.setItem(AUTH_STORE_AT, String(authLoginAt)); } catch (e) {} }
+      const age = Date.now() - authLoginAt;
+      return age >= AUTH_MAX_MS[authRole] || age < -60000; // 裝置時鐘被往前調超過 1 分鐘也視為過期
+    }
+    // 時間到就登出（工作單草稿和待同步項目保留，和「暫停中」「密碼失效」的作法一樣）。回傳 true 代表剛剛登出了。
+    function authCheckExpiry() {
+      if (!authIsExpired()) return false;
+      clearAuth();
+      applyRoleUI();
+      showInvToast(AUTH_EXPIRED_MSG, 'warn');
+      return true;
+    }
+    function authArmTimer() {
+      clearTimeout(authExpireTimer); authExpireTimer = 0;
+      if (authRole !== 'A' && authRole !== 'B') return;
+      authIsExpired(); // 確保有登入時間
+      const left = Math.max(0, AUTH_MAX_MS[authRole] - (Date.now() - authLoginAt));
+      authExpireTimer = setTimeout(() => { if (!authCheckExpiry()) authArmTimer(); }, Math.min(left, 2147483000) + 20);
+    }
+    // 開著頁面、切回分頁、手機休眠醒來時再檢查一次（背景分頁的計時器可能被延後）
+    function authWatchStart() {
+      authCheckExpiry();
+      authArmTimer();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) { authCheckExpiry(); authArmTimer(); } });
+      window.addEventListener('focus', () => { authCheckExpiry(); authArmTimer(); });
+      window.addEventListener('pageshow', () => { authCheckExpiry(); authArmTimer(); });
+    }
+    // 每次要帶登入密碼送出前先檢查：時間到了就不送，直接登出
+    function authGuardRequest(payload) {
+      if (!payload || typeof payload !== 'object' || !payload.password || payload.action === 'login') return null;
+      if (payload.password !== authPassword || !authIsExpired()) return null;
+      clearAuth();
+      applyRoleUI();
+      showInvToast(AUTH_EXPIRED_MSG, 'warn');
+      return { status: 'error', code: 'UNAUTHORIZED', expired: true, message: AUTH_EXPIRED_MSG };
     }
 
     // 依照身分顯示／隱藏功能
@@ -2488,24 +2534,24 @@
       const loggedIn = authRole === 'A' || authRole === 'B';
       const canMove = authRole === 'A' || authRole === 'B'; // 出入庫管理：管理員、倉庫人員（全部分頁）
       const canEditParts = loggedIn;             // 新增／修改配件資料：倉庫人員和管理員
-      const isAdmin = loggedIn;                  // v48：除了緊急暫停，其餘功能管理員、倉庫人員都可用
+      const isAdmin = loggedIn;                  // 除了緊急暫停，其餘功能管理員、倉庫人員都可用
       const canWoLog = loggedIn;                 // 工作單「紀錄」「統計」：管理員和倉庫人員
       if (!canMove && !document.getElementById('viewInventory').classList.contains('hidden')) switchView('search');
       if (!canWoLog && !document.getElementById('viewWorkOrder').classList.contains('hidden')) switchView('search');
-      woApplyRoleTabs(); // v48：倉庫人員看得到「建立工作單」「紀錄」「統計」「分析」
+      woApplyRoleTabs(); // 倉庫人員看得到「建立工作單」「紀錄」「統計」「分析」
       invApplyRoleTabs();
       const roleLabel = document.getElementById('roleNameLabel');
       roleLabel.textContent = loggedIn ? ROLE_LABELS[authRole] : '';
       roleLabel.classList.toggle('hidden', !loggedIn);          // 未登入時標題下方不顯示任何字
       document.getElementById('roleMenuName').textContent = ROLE_LABELS[authRole];
-      secRender(); // v43：緊急暫停開關、紅條只給管理員
+      secRender(); // 緊急暫停開關、紅條只給管理員
       if (!loggedIn) closeRoleMenu();
       document.getElementById('nav-inv').classList.toggle('hidden', !canMove);
       document.getElementById('nav-wo').classList.toggle('hidden', !canWoLog);
       document.getElementById('woBtnDrawingMgr').classList.toggle('hidden', !isAdmin); // 圖號管理：管理員、倉庫人員
       document.querySelectorAll('.wo-opt-mgr').forEach(b => b.classList.toggle('hidden', !isAdmin)); // 品牌、單名管理：管理員、倉庫人員
       if (!isAdmin) closeOptModal();
-      woUpdateSaveBtn(); // 工作單「儲存」：管理員、倉庫人員（v39）
+      woUpdateSaveBtn(); // 工作單「儲存」：管理員、倉庫人員
       rdApplyRole(loggedIn); // 回廠日期：新增／刪除給管理員、倉庫人員
       if (!isAdmin) closeDwModal();
       document.getElementById('tabBtnAdv').classList.toggle('hidden', !isAdmin); // 進階查詢：管理員、倉庫人員
@@ -2551,7 +2597,7 @@
       if (m && !m.classList.contains('hidden') && !m.contains(ev.target)) closeRoleMenu();
     });
 
-    // v43：管理員登入：v43 後端的回應有暫停狀態就直接用，沒有再問一次（舊後端會回未知指令 → 不顯示開關）
+    // 管理員登入：後端的回應有暫停狀態就直接用，沒有再問一次（舊後端會回未知指令 → 不顯示開關）
     function secAfterLogin(result) {
       if (!result || result.role !== 'A') { secRender(); return; }
       if (result.pause && typeof result.pause === 'object') { secState.supported = true; secState.fetchedAt = Date.now(); secApply(result.pause); }
@@ -2560,7 +2606,7 @@
 
     function logout() {
       queryJumpClear();
-      woDraftClear(); // v42：登出就不留草稿
+      woDraftClear(); // 登出就不留草稿
       clearAuth();
       applyRoleUI();
       showInvToast('已登出，目前為現場人員（僅查詢）', 'success');
@@ -2569,11 +2615,11 @@
     // 後端回覆密碼失效時：清掉記住的密碼，回到僅查詢並請使用者重新登入
     function handleAuthError(result) {
       if (!result) return false;
-      if (result.code === 'PAUSED') { secOnPaused(); return true; } // v43：倉庫人員暫停中
+      if (result.code === 'PAUSED') { secOnPaused(); return true; } // 倉庫人員暫停中
       if (result.code === 'UNAUTHORIZED') {
         clearAuth();
         applyRoleUI();
-        openLoginModal('密碼已失效，請重新登入');
+        openLoginModal(result.expired ? AUTH_EXPIRED_MSG : '密碼已失效，請重新登入');
         return true;
       }
       return false;
@@ -2606,7 +2652,7 @@
       const submitBtn = document.getElementById('btnSubmitPassword');
 
       if (!pwd) {
-        errMsg.innerText = '⚠️ 請輸入密碼！';
+        errMsg.innerText = '請輸入密碼！';
         errMsg.classList.remove('hidden');
         input.focus();
         return;
@@ -2621,21 +2667,21 @@
         if (result.status === 'success' && (result.role === 'A' || result.role === 'B')) {
           saveAuth(result.role, pwd);
           applyRoleUI();
-          secAfterLogin(result); // v43
+          secAfterLogin(result);
           const cb = loginCallback;
           closePasswordModal();
-          showInvToast('✅ 已登入：' + ROLE_LABELS[result.role], 'success');
-          syncFlush(); // v45：同一身分的待同步項目現在可以補送
+          showInvToast('已登入：' + ROLE_LABELS[result.role], 'success');
+          syncFlush(); // 同一身分的待同步項目現在可以補送
           if (cb) cb();
           else uiRestoreState(); // 重新登入：依新身分還原上次的畫面
         } else {
-          errMsg.innerText = '❌ ' + (result.message || '密碼錯誤，請重新輸入！');
+          errMsg.innerText = result.message || '密碼錯誤，請重新輸入！';
           errMsg.classList.remove('hidden');
           input.select();
         }
       } catch (err) {
         console.error(err);
-        errMsg.innerText = '❌ 連線失敗，請檢查網路或 API 設定';
+        errMsg.innerText = '連線失敗，請檢查網路或 API 設定';
         errMsg.classList.remove('hidden');
       } finally {
         submitBtn.disabled = false;
@@ -2649,9 +2695,9 @@
       try {
         const result = await invApiPost({ action: 'login', password: authPassword });
         if (result.status === 'success' && (result.role === 'A' || result.role === 'B')) {
-          if (result.role !== authRole) { saveAuth(result.role, authPassword); applyRoleUI(); }
-          secAfterLogin(result); // v43
-          syncFlush(); // v45：頁面打開、身分還有效時補送
+          if (result.role !== authRole) { saveAuth(result.role, authPassword, true); applyRoleUI(); }
+          secAfterLogin(result);
+          syncFlush(); // 頁面打開、身分還有效時補送
         } else if (result.code === 'UNAUTHORIZED') {
           clearAuth(); applyRoleUI();
           showInvToast('登入已失效，目前為現場人員（僅查詢）', 'warn');
@@ -2683,7 +2729,7 @@
           location_out: '',
           notes: ''
         };
-        updateBadge('typing', '✨ 新增模式中 (請輸入配件資料後點選儲存)');
+        updateBadge('typing', '新增模式中 (請輸入配件資料後點選儲存)');
       } else {
         // 修改模式：備份當前資料
         originalPartNoBeforeEdit = document.getElementById('existPartNo').value.trim();
@@ -2874,13 +2920,12 @@
           headers: {
             'Content-Type': 'text/plain;charset=utf-8'
           },
-          body: JSON.stringify(secWithDevice(payload)) // v43：附上裝置代號
+          body: JSON.stringify(secWithDevice(payload)) // 附上裝置代號
         });
 
         const result = await res.json();
 
         if (result.status === 'success') {
-          const successMsg = isAdding ? '配件資料新增成功！' : '配件資料修改成功！';
           showToast('成功', true);
 
           // 更新備份並退出編輯模式
@@ -2903,11 +2948,11 @@
           isEditMode = false;
           editActionType = 'update';
           updateEditButtonText();
-          updateBadge('success', isAdding ? '✅ 新資料已成功建立' : '✅ 配件資料已成功儲存修改');
+          updateBadge('success', isAdding ? '新資料已成功建立' : '配件資料已成功儲存修改');
         } else {
           const isDup = result.code === 'DUPLICATE' || /已存在於資料庫/.test(result.message || '');
           showToast(isDup ? '料號重複' : '失敗', false);
-          updateBadge('error', isDup ? '❌ 料號重複，未儲存' : '❌ 操作失敗');
+          updateBadge('error', isDup ? '料號重複，未儲存' : '操作失敗');
           if (handleAuthError(result)) {
             cancelExistingDataEdit();
           }
@@ -2915,7 +2960,7 @@
       } catch (err) {
         console.error(err);
         showToast('失敗', false);
-        updateBadge('error', '❌ 連線失敗');
+        updateBadge('error', '連線失敗');
       } finally {
         saveBtn.disabled = false;
         cancelBtn.disabled = false;
@@ -2973,7 +3018,7 @@
           existCachedResults = result.data;
 
           // 優先比對完全相同的料號 (忽略大小寫)
-          const exactMatch = result.data.find(item => 
+          const exactMatch = result.data.find(item =>
             item.part_no && item.part_no.trim().toLowerCase() === keyword.toLowerCase()
           );
 
@@ -2983,7 +3028,7 @@
           if (exactMatch) {
             updateBadge('success', ''); // 完全符合時不顯示狀態文字（智祥：移除）
           } else {
-            updateBadge('success', `✅ 已代入 (找到 ${result.data.length} 筆相符)`);
+            updateBadge('success', `已代入 (找到 ${result.data.length} 筆相符)`);
           }
 
           updateEditButtonText();
@@ -2992,13 +3037,13 @@
           renderSuggestions(result.data, targetItem.part_no);
         } else {
           clearExistingFields();
-          updateBadge('not_found', '⚠️ 查無此料號，點選「新增」可直接建立');
+          updateBadge('not_found', '查無此料號，點選「新增」可直接建立');
           updateEditButtonText();
           hideSuggestions();
         }
       } catch (err) {
         console.error(err);
-        updateBadge('error', '❌ 查詢連線失敗');
+        updateBadge('error', '查詢連線失敗');
       }
     }
 
@@ -3088,8 +3133,8 @@
         btn.type = 'button';
         const isActive = item.part_no === activePartNo;
         btn.className = `px-2 py-0.5 rounded text-xs transition border ${
-          isActive 
-            ? 'bg-blue-600 border-blue-500 text-gray-100 font-medium' 
+          isActive
+            ? 'bg-blue-600 border-blue-500 text-gray-100 font-medium'
             : 'bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700 hover:text-gray-100'
         }`;
         btn.innerText = item.part_no || '未命名';
@@ -3097,7 +3142,7 @@
           populateExistingFields(item);
           document.getElementById('existPartNoInput').value = item.part_no;
           renderSuggestions(dataList, item.part_no);
-          updateBadge('success', `✅ 已代入：${item.part_no}`);
+          updateBadge('success', `已代入：${item.part_no}`);
         };
         container.appendChild(btn);
       });
@@ -3134,12 +3179,10 @@
       }
     }
 
-    // ======================================================================
     // ==================== 進銷存（QR 掃碼）模組 ====================
-    // v46：掃描功能先隱藏。要恢復時把 window.INV_QR_SCAN_ENABLED 改成 true（頁首那一行）。
+    // 掃描功能先隱藏。要恢復時把 window.INV_QR_SCAN_ENABLED 改成 true（頁首那一行）。
     const INV_QR_SCAN_ENABLED = window.INV_QR_SCAN_ENABLED === true;
     // 後端對應 Apps Script 動作：getStock / getMovements (GET，單一料號不必登入)；getLowStock / getHandlers / addMovement (POST，要帶密碼)
-    // ======================================================================
     const INV_TYPES = {
       '進貨':   { color: 'green',  sign: '+', hint: '', qtyLabel: '進貨數量' },
       '出貨':   { color: 'red',    sign: '−', hint: '', qtyLabel: '出貨數量' },
@@ -3208,13 +3251,13 @@
       }
       if (view === 'workorder') initWorkOrder();
       if (view === 'inventory') { invApplyRoleTabs(); if (invTab) switchInvTab(invTab); }
-      if (authRole === 'A') secRefresh(false); // v43：切頁時輕量確認暫停狀態（最多約每分鐘一次）
+      if (authRole === 'A') secRefresh(false); // 切頁時輕量確認暫停狀態（最多約每分鐘一次）
       document.getElementById('nav-inv').classList.toggle('hidden', authRole !== 'A' && authRole !== 'B'); // 依身分決定是否顯示「出入庫管理」
       document.getElementById('nav-wo').classList.toggle('hidden', authRole !== 'A' && authRole !== 'B');  // 依身分決定是否顯示「工作單」
     }
 
     function switchInvTab(tab) {
-      if (tab === 'today') tab = 'overview'; // v49：今日異動已併入出入庫總覽
+      if (tab === 'today') tab = 'overview'; // 今日異動已併入出入庫總覽
       uiSaveState('invTab', tab);
       if (authRole !== 'A' && authRole !== 'B') tab = 'rd'; // 未登入不能進其他出入庫分頁
       const map = { scan: ['invBoxScan', 'invTabBtnScan'], overview: ['invBoxOverview', 'invTabBtnOverview'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
@@ -3247,20 +3290,24 @@
     }
 
     async function invApiPost(payload) {
+      const expired = authGuardRequest(payload); // 登入時間到了就不送
+      if (expired) return expired;
       const res = await fetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(secWithDevice(payload))
       });
       const out = await res.json();
-      if (out && out.code === 'PAUSED') secOnPaused(); // v43：倉庫人員被暫停
+      if (out && out.code === 'PAUSED') secOnPaused(); // 倉庫人員被暫停
       return out;
     }
 
-    // v57：和 invApiPost 一樣，但有等待上限（v58 改成預設 15 秒），超過就中斷並丟出 code = 'TIMEOUT' 的錯誤
+    // 和 invApiPost 一樣，但有等待上限（預設 15 秒），超過就中斷並丟出 code = 'TIMEOUT' 的錯誤
     // 測試時可用 window.__WO_TIMEOUT_MS 暫時改等待上限；正式預設 15000
     const WO_TIMEOUT_MS = 15000;
     async function invApiPostTimed(payload, ms) {
+      const expired = authGuardRequest(payload);
+      if (expired) return expired;
       const ctrl = new AbortController();
       let timedOut = false;
       const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
@@ -3282,7 +3329,7 @@
       }
     }
 
-    // ---------- v45：網路不穩時先記住，連上後自動補送 ----------
+    // ---------- 網路不穩時先記住，連上後自動補送 ----------
     const SYNC_QUEUE_KEY = 'parts_sync_queue_v1';
     const SYNC_CACHE_KEY = 'parts_read_cache_v1';
     const SYNC_MAX_QUEUE = 200;
@@ -3561,7 +3608,7 @@
       }
       syncFlushing = false;
       syncRenderBanner();
-      if (typeof moMaybeReload === 'function') moMaybeReload(); // v49：同步完成後自動更新出入庫總覽（含今日待同步）
+      if (typeof moMaybeReload === 'function') moMaybeReload(); // 同步完成後自動更新出入庫總覽（含今日待同步）
       if (syncQueue.some(syncCanSend) && syncNowOnline()) setTimeout(syncFlush, 200);
     }
     async function syncSendOrQueue(kind, payload, label, extra) {
@@ -3598,8 +3645,7 @@
       } catch (e) {}
     }
 
-
-    // ---------- v43：登入安全（裝置代號、緊急暫停） ----------
+    // ---------- 登入安全（裝置代號、緊急暫停） ----------
     // 裝置代號：這台裝置第一次打開時產生的亂碼（只用來分辨是哪一台在登入，不含任何個人資料）
     const SEC_DEVICE_KEY = 'device_id';
     function secDeviceId() {
@@ -3635,9 +3681,9 @@
       if (authRole !== 'B') return;
       clearAuth();      // 只清掉記住的身分；不呼叫 logout()，所以工作單草稿留著
       applyRoleUI();
-      if (Date.now() - secPausedAt > 3000) { secPausedAt = Date.now(); showInvToast('⛔ 系統暫停中，請聯絡管理員', 'error'); }
+      if (Date.now() - secPausedAt > 3000) { secPausedAt = Date.now(); showInvToast('系統暫停中，請聯絡管理員', 'error'); }
     }
-    // 管理員：暫停狀態（supported=false 代表後端還沒更新到 v43，不顯示開關）
+    // 管理員：暫停狀態（supported=false 代表後端還沒更新，不顯示開關）
     const secState = { supported: null, paused: false, until: null, by: null, fetchedAt: 0, busy: false };
     function secApply(st) {
       secState.paused = !!(st && st.paused);
@@ -3678,7 +3724,7 @@
         else if (!handleAuthError(r)) secRender();
       } catch (e) { secRender(); } finally { secState.busy = false; }
     }
-    // v44：手動暫停／解除要再輸入暫停密碼（只送一次，不存 localStorage；輸入框用 password、關掉自動填入）
+    // 手動暫停／解除要再輸入暫停密碼（只送一次，不存 localStorage；輸入框用 password、關掉自動填入）
     function secAskPausePassword(on) {
       return new Promise(resolve => {
         const prev = document.getElementById('secPausePwModal');
@@ -3735,20 +3781,20 @@
               close('ok');
               secState.supported = true; secState.fetchedAt = Date.now();
               secApply(r.data);
-              showInvToast(on ? '已暫停倉庫人員（直到解除）' : '✅ 已解除暫停', 'success');
+              showInvToast(on ? '已暫停倉庫人員（直到解除）' : '已解除暫停', 'success');
             } else if (r && (r.code === 'PAUSE_PW_WRONG' || r.code === 'PAUSE_PW_UNSET')) {
               showErr(r.message || (r.code === 'PAUSE_PW_UNSET' ? '尚未設定暫停密碼，請在角色密碼加入 PAUSE_PASSWORD' : '暫停密碼錯誤'));
               if (el) el.focus();
             } else if (r && /未知的操作指令|無效的 action/.test(r.message || '')) {
               close(null);
               secState.supported = false; secRender();
-              showInvToast('❌ 後端還沒更新，暫時無法暫停或解除', 'error');
+              showInvToast('後端還沒更新，暫時無法暫停或解除', 'error');
             } else if (!handleAuthError(r)) {
-              showErr('❌ ' + ((r && r.message) || '設定失敗'));
+              showErr((r && r.message) || '設定失敗');
             }
           } catch (e) {
             console.error(e);
-            showErr('❌ 連線失敗，請檢查網路後再試一次');
+            showErr('連線失敗，請檢查網路後再試一次');
           } finally {
             if (ov.isConnected) btn.disabled = false;
           }
@@ -3758,7 +3804,6 @@
         setTimeout(() => { const el = inp(); if (el) el.focus(); }, 30);
       });
     }
-    async function secSetPause(on) { await secPromptAndSetPause(on); } // 舊名稱還能用
     async function secPromptAndSetPause(on) {
       if (authRole !== 'A' || !authPassword) return;
       await secAskPausePassword(!!on);
@@ -3905,7 +3950,7 @@
           renderInvMoveCard();
         } else {
           const nf = document.getElementById('invNotFound');
-          nf.innerText = `❌ 查無料號「${partNo}」：${result.message || '請確認標籤或改用手動輸入。'}`;
+          nf.innerText = `查無料號「${partNo}」：${result.message || '請確認標籤或改用手動輸入。'}`;
           nf.classList.remove('hidden');
           resumeInvScannerSoon();
         }
@@ -4092,19 +4137,19 @@
           showInvToast('已記住，連上後會自動補送：' + invType + ' ' + partNo, 'info');
           addInvSessionLog(partNo, invCurrentPart.part.name, invType, (invType === '出貨' ? -f.qty : f.qty), '待同步', false);
           resetInvMoveCard();
-          if (qjState) queryJumpReturn({ partNo: partNo }); // v46：離線已記住也算成功，回到原本查詢
+          if (qjState) queryJumpReturn({ partNo: partNo }); // 離線已記住也算成功，回到原本查詢
         } else if (result.status === 'success') {
           invLastSubmitted = { key, time: Date.now() };
           closeInvConfirm();
           const d = result.data || {};
-          showInvToast(`✅ ${invType} ${partNo}：庫存 ${d.stock_before} → ${d.stock_after}`, d.low_stock ? 'warn' : 'success');
+          showInvToast(`${invType} ${partNo}：庫存 ${d.stock_before} → ${d.stock_after}`, d.low_stock ? 'warn' : 'success');
           addInvSessionLog(partNo, invCurrentPart.part.name, invType, d.delta, d.stock_after, d.low_stock);
-          if (d.low_stock) setTimeout(() => showInvToast(`⚠️ ${partNo} 已低於安全庫存（${d.stock_after} ≤ ${d.safety}）`, 'warn'), 3000);
+          if (d.low_stock) setTimeout(() => showInvToast(`${partNo} 已低於安全庫存（${d.stock_after} ≤ ${d.safety}）`, 'warn'), 3000);
           resetInvMoveCard();
           if (d.handler_added) refreshHandlers(); // 新的經手人已由後端加入名單，重新讀取
-          if (qjState) queryJumpReturn({ partNo: partNo, stock: d.stock_after }); // v46：存完回到原本查詢並更新庫存
+          if (qjState) queryJumpReturn({ partNo: partNo, stock: d.stock_after }); // 存完回到原本查詢並更新庫存
         } else {
-          uiAlert('❌ 儲存失敗：' + (result.message || '未知錯誤'));
+          uiAlert('儲存失敗：' + (result.message || '未知錯誤'));
           if (handleAuthError(result)) closeInvConfirm();
           // 庫存已被其他人變動時，重新讀取最新數字
           if (result.code === 'STOCK_CHANGED' || result.code === 'INSUFFICIENT') {
@@ -4136,7 +4181,7 @@
         </div>
         <span class="whitespace-nowrap text-xs"><span class="text-gray-300">${invEsc(type)}</span>
           <span class="font-mono font-bold ${n >= 0 ? 'text-green-400' : 'text-red-400'}">${n > 0 ? '+' : ''}${invEsc(delta)}</span>
-          <span class="text-gray-500">→ ${invEsc(after)}</span>${low ? ' <span class="text-amber-400">⚠️</span>' : ''}</span>`;
+          <span class="text-gray-500">→ ${invEsc(after)}</span>${low ? ' <span class="text-amber-400">低庫存</span>' : ''}</span>`;
       box.prepend(row);
       while (box.children.length > 20) box.removeChild(box.lastChild);
       wrap.classList.remove('hidden');
@@ -4186,7 +4231,7 @@
       });
     }
 
-    // ---------- v49：出入庫總覽（含今日異動；管理員、倉庫人員） ----------
+    // ---------- 出入庫總覽（含今日異動；管理員、倉庫人員） ----------
     let moRows = [];
     function moCanUse() { return (authRole === 'A' || authRole === 'B') && !!authPassword; }
     function moPresetRange(n) {
@@ -4276,11 +4321,11 @@
       try {
         const result = await invApiPost({ action: 'getMovementOverview', password: authPassword, from: from, to: to, keyword: keyword });
         if (handleAuthError(result)) {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 請先登入</div>`;
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">請先登入</div>`;
           return;
         }
         if (result.status !== 'success') {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ ${invEsc(result.message || '讀取失敗')}</div>`;
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">${invEsc(result.message || '讀取失敗')}</div>`;
           return;
         }
         const d = result.data || {};
@@ -4300,7 +4345,7 @@
           total = d.total;
           if (typeof syncMarkReadStale === 'function') syncMarkReadStale(hit.at);
         } else if (!moPendingRows(from, to, keyword).length) {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 連線失敗，請檢查網路後再試一次</div>`;
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">連線失敗，請檢查網路後再試一次</div>`;
           return;
         }
       }
@@ -4324,7 +4369,7 @@
       const m = moRows[i];
       if (!m || m.pending || !moCanUse()) return false;
       if (!syncNowOnline()) {
-        showInvToast('❌ 刪除需要網路，請連線後再試', 'error');
+        showInvToast('刪除需要網路，請連線後再試', 'error');
         return false;
       }
       const when = invFmtTime(m.time);
@@ -4346,11 +4391,11 @@
           await loadMovementOverview();
           return true;
         }
-        if (!handleAuthError(res)) showInvToast('❌ ' + (res.message || '刪除失敗'), 'error');
+        if (!handleAuthError(res)) showInvToast(res.message || '刪除失敗', 'error');
         return false;
       } catch (err) {
         console.error(err);
-        showInvToast('❌ 連線失敗，刪除沒有送出。請連線後再試', 'error');
+        showInvToast('連線失敗，刪除沒有送出。請連線後再試', 'error');
         return false;
       }
     }
@@ -4364,7 +4409,7 @@
       try {
         const result = await invApiGet({ action: 'getStock', part_no: partNo, limit: 30 });
         if (result.status !== 'success' || !result.data || !result.data.part) {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ ${invEsc(result.message || '查無此料號')}</div>`;
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">${invEsc(result.message || '查無此料號')}</div>`;
           return;
         }
         const d = result.data, p = d.part;
@@ -4387,7 +4432,7 @@
               <div class="bg-gray-950 p-2.5 rounded border border-gray-800"><span class="text-gray-400 text-sm">當前儲位</span>
                 <p class="font-mono font-extrabold text-gray-100">${invEsc(p.location_in || '無')}</p></div>
             </div>
-            ${isLow ? '<div class="bg-amber-950/40 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">⚠️ 目前庫存已低於安全庫存</div>' : ''}
+            ${isLow ? '<div class="bg-amber-950/40 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">目前庫存已低於安全庫存</div>' : ''}
             <div>
               <h4 class="text-xs font-semibold text-gray-400 mb-2">異動紀錄（最近 ${(d.movements || []).length} 筆）</h4>
               <div class="space-y-1.5 text-sm">${renderInvMovementRows(d.movements || [])}</div>
@@ -4407,16 +4452,16 @@
       try {
         const result = await invApiPost({ action: 'getLowStock', password: authPassword });
         if (handleAuthError(result)) {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ 請先登入</div>`;
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">請先登入</div>`;
           return;
         }
         if (result.status !== 'success') {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">❌ ${invEsc(result.message || '讀取失敗')}</div>`;
+          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">${invEsc(result.message || '讀取失敗')}</div>`;
           return;
         }
         const list = result.data || [];
         if (list.length === 0) {
-          box.innerHTML = `<div class="bg-green-950/40 border border-green-800/50 rounded-xl p-6 text-center text-green-400">✅ 目前沒有低於安全庫存的配件</div>`;
+          box.innerHTML = `<div class="bg-green-950/40 border border-green-800/50 rounded-xl p-6 text-center text-green-400">目前沒有低於安全庫存的配件</div>`;
           return;
         }
         box.innerHTML = `<div class="text-sm text-gray-400 mb-2">共 ${list.length} 項低於安全庫存：</div>` + list.map(it => `
@@ -4532,10 +4577,10 @@
     async function refreshHandlers() {
       try {
         const r = await invApiPost({ action: 'getHandlers', password: authPassword });
-        if (handleAuthError(r)) { setHandlerStatus('⚠️ 請先登入'); return false; }
+        if (handleAuthError(r)) { setHandlerStatus('請先登入'); return false; }
         if (r.status === 'success' && Array.isArray(r.data)) { setHandlers(r.data); setHandlerStatus(''); return true; }
       } catch (e) { /* 網路問題：繼續用這台裝置上次存的名單 */ }
-      setHandlerStatus('⚠️ 無法連線，目前顯示的是這台裝置上次存的名單');
+      setHandlerStatus('無法連線，目前顯示的是這台裝置上次存的名單');
       return false;
     }
 
@@ -4608,9 +4653,9 @@
         if (r.status === 'success') {
           if (Array.isArray(r.data)) setHandlers(r.data);
           input.value = '';
-          showInvToast((r.added ? '✅ ' : '') + (r.message || '已新增'), r.added ? 'success' : 'warn');
+          showInvToast(r.message || '已新增', r.added ? 'success' : 'warn');
         } else {
-          uiAlert('❌ 新增失敗：' + (r.message || '未知錯誤'));
+          uiAlert('新增失敗：' + (r.message || '未知錯誤'));
           handleAuthError(r);
         }
       } catch (err) {
@@ -4631,9 +4676,9 @@
         const r = await invApiPost({ action: 'removeHandler', name, password: authPassword });
         if (r.status === 'success') {
           if (Array.isArray(r.data)) setHandlers(r.data);
-          showInvToast(r.removed ? '已刪除：' + name : (r.message || '名單裡沒有這個名字'), r.removed ? 'success' : 'warn');
+          showInvToast(r.removed ? '已刪除：' + name : r.message || '名單裡沒有這個名字', r.removed ? 'success' : 'warn');
         } else {
-          uiAlert('❌ 刪除失敗：' + (r.message || '未知錯誤'));
+          uiAlert('刪除失敗：' + (r.message || '未知錯誤'));
           handleAuthError(r);
           renderHandlerModalList();
         }
@@ -4654,7 +4699,7 @@
     let woDirty = false;       // 產生工作單之後輸入又改過（要重新產生才能儲存）
     let woSavedId = '';        // 這次產生的結果已經存進紀錄的單號
     let woSaving = false;
-    let woEditing = null;      // 正在編輯紀錄裡的哪一張：{ order_id, date, order_name }；儲存會覆蓋那張（後端 v37 replaceWorkOrder）
+    let woEditing = null;      // 正在編輯紀錄裡的哪一張：{ order_id, date, order_name }；儲存會覆蓋那張（後端 replaceWorkOrder）
     let woReqId = '';          // 每次產生工作單換一個，避免連點或網路重送存兩次
 
     // ---------- 品牌選單 ----------
@@ -4717,7 +4762,7 @@
         onComboSetup('wlName', false);       // 紀錄查詢的單名：下拉選單（空白就是全部）
         // 分析的區間也用上面的預設（不再還原上次選的「近 6／12 個月、今年」；按鈕照樣可以用）
         onComboSetup('waName', false);       // 分析的單名：下拉選單（空白就是全部）
-        // v42：打字就存草稿；切走分頁、關掉頁面時立刻存
+        // 打字就存草稿；切走分頁、關掉頁面時立刻存
         const form = document.getElementById('woBoxForm');
         form.addEventListener('input', woDraftSoon);
         form.addEventListener('change', woDraftSoon);
@@ -4725,13 +4770,13 @@
         document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && woDraftTimer) woDraftSave(); });
         window.addEventListener('pagehide', () => { if (woDraftTimer) woDraftSave(); });
         woUpdateSaveBtn();
-        woDraftRestore(); // v42：上次沒存的工作單拿回來（要自己再按「產生工作單」）
+        woDraftRestore(); // 上次沒存的工作單拿回來（要自己再按「產生工作單」）
       }
       woApplyRoleTabs();
       woLoadOptions().then(ok => { if (!ok) { woRefreshCompanies(); refreshOrderNames(); } }); // 後端還沒更新（沒有選項清單）就用舊方式
     }
     async function woRefreshCompanies() {
-      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) return; // v39：倉庫人員也會建立工作單
+      if ((authRole !== 'A' && authRole !== 'B') || !authPassword) return; // 倉庫人員也會建立工作單
       try {
         const r = await invApiPost({ action: 'getWorkOrder', password: authPassword, items: [] });
         if (r.status === 'success' && r.data && Array.isArray(r.data.companies) && r.data.companies.length) setWoCompanies(r.data.companies);
@@ -4751,7 +4796,6 @@
       (Array.isArray(list) ? list : []).forEach(c => { const v = woCleanBrand(c); if (v && !out.includes(v)) out.push(v); });
       return out;
     }
-    function woDigits(v) { return woToHalf(v).replace(/[^0-9]/g, ''); }
     // 圖號輸入框：打字、貼上、中文輸入法選字完成時，把英文、數字和 - 以外的字拿掉（全形英數會先轉半形），有拿掉就短暫顯示提示
     function woBindIdInput(input, hint) {
       const clean = () => {
@@ -4787,7 +4831,7 @@
     // 回傳 { empty } 或 { error } 或 { drawing, qty }
     const WO_QTY_MAX = 99999;
     function woParseLine(v) {
-      const t = woToHalf(String(v || '')).trim();   // 全形逗號（，）也會轉成半形
+      const t = woToHalf(String(v || '')).trim();   // 全形逗號（）也會轉成半形
       if (!t) return { empty: true };
       const parts = t.split(',');
       if (parts.length > 2) return { error: '只能有一個逗號（格式：圖號,數量）' };
@@ -4881,7 +4925,7 @@
     }
 
     function clearWorkOrder() {
-      woDraftClear(); // v42
+      woDraftClear();
       document.getElementById('woRows').innerHTML = '';
       addWoRow(false);
       // 日期、單名保留
@@ -4910,7 +4954,7 @@
       document.getElementById('woResult').innerHTML = '';
       document.getElementById('woLoading').classList.remove('hidden');
       try {
-        // v57：超過等待上限、連線失敗或回應不是 JSON → 自動重送一次（getWorkOrder 只查不寫）
+        // 超過等待上限、連線失敗或回應不是 JSON → 自動重送一次（getWorkOrder 只查不寫）
         const woPayload = { action: 'getWorkOrder', password: authPassword, items };
         const woMs = (typeof window.__WO_TIMEOUT_MS === 'number' && window.__WO_TIMEOUT_MS > 0) ? window.__WO_TIMEOUT_MS : WO_TIMEOUT_MS;
         const woLoadText = document.querySelector('#woLoading p');
@@ -4935,16 +4979,16 @@
           renderWorkOrder();
         } else if (!handleAuthError(r)) {
           const old = /未知的操作指令|無效的 action/.test(r.message || '');
-          showInvToast(old ? '❌ 後端還沒更新工作單功能，請稍後再試' : '❌ ' + (r.message || '產生工作單失敗'), 'error');
+          showInvToast(old ? '後端還沒更新工作單功能，請稍後再試' : r.message || '產生工作單失敗', 'error');
         }
       } catch (err) {
         console.error(err);
-        showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
       } finally {
         woBusy = false;
         btn.disabled = false; btn.classList.remove('opacity-60');
         document.getElementById('woLoading').classList.add('hidden');
-        const woLoadTextDone = document.querySelector('#woLoading p'); // v57
+        const woLoadTextDone = document.querySelector('#woLoading p');
         if (woLoadTextDone) woLoadTextDone.textContent = '正在產生工作單…';
       }
     }
@@ -4965,7 +5009,7 @@
       const map = {}, list = [];
       d.details.forEach(g => g.lines.forEach(l => {
         const text = woNormSize(woSizeText(l.size));
-        if (!text || woIsEmptySize(text)) return; // v41：'-' 不是尺寸
+        if (!text || woIsEmptySize(text)) return; // '-' 不是尺寸
         const k = woSizeKey(text);
         if (!map[k]) { map[k] = { size: text, total: 0, sources: [] }; list.push(map[k]); }
         map[k].total += Number(l.need) || 0;
@@ -5214,15 +5258,6 @@
       try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
       catch (e) { const d = new Date(Date.now() + 8 * 3600 * 1000); return d.toISOString().slice(0, 10); }
     }
-    // 預設區間：往前 7 個月的 1 號 ～ 這個月底（共 8 個月）
-    function wlDefaultRange(today) {
-      const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
-      const p = n => String(n).padStart(2, '0');
-      let fy = y, fm = m - 7;
-      while (fm < 1) { fm += 12; fy--; }
-      const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-      return { from: `${fy}-${p(fm)}-01`, to: `${y}-${p(m)}-${p(last)}` };
-    }
     // 紀錄、統計、分析頁預設區間：今天 ～ 下個月同一天（下個月沒有這天就用下個月最後一天）
     function wlLogDefaultRange(today) {
       const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), d = Number(today.slice(8, 10));
@@ -5259,12 +5294,12 @@
     function wsMonthLabel(ym) { return String(ym).slice(0, 7); } // 一律 YYYY-MM
     // 圖號統一寫法（跟後端 wl_normDrawing_ 一樣）：全形轉半形、去空白、英文大寫
     function wlNormDrawing(v) { return woToHalf(String(v === undefined || v === null ? '' : v)).replace(/\s+/g, '').toUpperCase(); }
-    // 儲存用：每個「圖號×位置」一筆 { size, qty, drawing_no, drawing_qty, position }（v36 存位置；v35 後端會忽略位置、自己依圖號＋尺寸合併）。
+    // 儲存用：每個「圖號×位置」一筆 { size, qty, drawing_no, drawing_qty, position }（存位置；舊後端會忽略位置、自己依圖號＋尺寸合併）。
     // 同一個圖號出現兩次（例如不同品牌同圖號）合併成一個：圖號數量相加、同位置同尺寸數量相加。
-    // v41：沒有任何尺寸的圖號也存一筆：尺寸 '-'、數量 0、位置空白（後端 v41 才收；只算進圖號統計）
+    // 沒有任何尺寸的圖號也存一筆：尺寸 '-'、數量 0、位置空白（舊後端不收；只算進圖號統計）
     const WO_EMPTY_SIZE = '-';
     function woIsEmptySize(v) { return String(v === undefined || v === null ? '' : v).trim() === WO_EMPTY_SIZE; }
-    // v42：每一筆帶品牌（那一列選的品牌；同一個圖號×位置×尺寸來自兩個品牌時用「 / 」連起來）
+    // 每一筆帶品牌（那一列選的品牌；同一個圖號×位置×尺寸來自兩個品牌時用「 / 」連起來）
     function woJoinBrand(a, b) {
       const out = [];
       String(a || '').split(' / ').concat(String(b || '').split(' / ')).map(x => x.trim()).filter(Boolean)
@@ -5272,7 +5307,7 @@
       return out.join(' / ');
     }
     function woSaveItems(d) {
-      // v42b：輸出順序跟表單裡圖號第一次出現的順序一樣（沒有尺寸的圖號不再全部排在最後）
+      // 輸出順序跟表單裡圖號第一次出現的順序一樣（沒有尺寸的圖號不再全部排在最後）
       const dwQty = {}, map = {}, groups = [], byDw = {}, dwBrand = {};
       (d && Array.isArray(d.details) ? d.details : []).forEach(g => {
         const dw = wlNormDrawing(g.drawing), dk = dw, brand = woCleanBrand(g.company);
@@ -5313,18 +5348,18 @@
     function wlSizeSum(items) {
       const map = {}, out = [];
       (items || []).forEach(it => {
-        if (woIsEmptyItem(it)) return; // v41：沒有尺寸的圖號（'-'）不算一種尺寸
+        if (woIsEmptyItem(it)) return; // 沒有尺寸的圖號（'-'）不算一種尺寸
         const k = woToHalf(String(it.size)).replace(/\s+/g, '').toLowerCase();
         if (!map[k]) { map[k] = { size: it.size, qty: 0 }; out.push(map[k]); }
         map[k].qty += Number(it.qty) || 0;
       });
       return out;
     }
-    // 紀錄卡片用：一個圖號的列都有位置（v36 之後存的）、而且每個位置只有一列，才回傳 { 位置: { size, need } }；否則 null（照表格顯示）
+    // 紀錄卡片用：一個圖號的列都有位置（舊資料沒有）、而且每個位置只有一列，才回傳 { 位置: { size, need } }；否則 null（照表格顯示）
     function wlCardPositions(g) {
       if (!g || !g.drawing_no || !g.items.length) return null;
       const by = {};
-      if (g.items.every(woIsEmptyItem)) return by; // v41b：沒有尺寸的圖號也用卡片，四格都是「-」
+      if (g.items.every(woIsEmptyItem)) return by; // 沒有尺寸的圖號也用卡片，四格都是「-」
       for (const it of g.items) {
         const p = String(it.position || '');
         if (!WO_CARD_POS.some(r => r.includes(p)) || by[p]) return null;
@@ -5463,20 +5498,20 @@
         if (r.status !== 'success' && handleAuthError(r)) return null;
         return r;
       } catch (e) {
-        showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
         return null;
       } finally { restore(); optBusy = false; }
     }
     async function optImpact(name, btn) {
       const r = await optPost(btn, { action: 'optionImpact', name });
       if (!r) return null;
-      if (r.status !== 'success') { showInvToast('❌ ' + (r.message || '讀取失敗'), 'error'); return null; }
+      if (r.status !== 'success') { showInvToast(r.message || '讀取失敗', 'error'); return null; }
       return r.data || {};
     }
     async function optAfter(r) {
       if (!r) return false;
-      if (r.status !== 'success') { showInvToast('❌ ' + (r.message || '操作失敗'), 'error'); return false; }
-      showInvToast('✅ ' + (r.message || '完成'), 'success');
+      if (r.status !== 'success') { showInvToast(r.message || '操作失敗', 'error'); return false; }
+      showInvToast(r.message || '完成', 'success');
       await woLoadOptions();
       renderOptList();
       return true;
@@ -5655,7 +5690,7 @@
       document.addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) close(); });
     }
 
-    // v41：尺寸／圖號自動完成（自己畫的下拉，不用 datalist：平板上 datalist 不穩）。分析的「單一尺寸每月趨勢」和統計的篩選共用。
+    // 尺寸／圖號自動完成（自己畫的下拉，不用 datalist：平板上 datalist 不穩）。分析的「單一尺寸每月趨勢」和統計的篩選共用。
     // getItems() 回 [{ value, total }]（已照總量排好）；打字用「包含」篩，不分大小寫、全形半形、空白。
     // opts.onPick(value)：點選或鍵盤選了一項；opts.onCommit(text, how)：沒選項時按 Enter（how='enter'）或離開輸入框（how='blur'）；
     // opts.onInput(text)：每打一個字；opts.clearable：右邊有 × 清除（清除會觸發 onInput('')）
@@ -5760,10 +5795,10 @@
       return api;
     }
 
-    // ---------- v50：拍照辨識工作單（只有管理員）----------
-    // v52：拍照（或選照片）後先在照片上框兩次：① 「BC No.」那一欄 ② 「數量」那一欄。型式車種夾在兩欄中間，不會被讀到。
+    // ---------- 拍照辨識工作單（只有管理員）----------
+    // 拍照（或選照片）後先在照片上框兩次：① 「BC No.」那一欄 ② 「數量」那一欄。型式車種夾在兩欄中間，不會被讀到。
     // 兩塊各裁成一張圖送後端（ocrWorkOrderCols；Drive 文字辨識，一塊一份暫存文件，用完就刪），再依上下位置把同一列配對。
-    // 照片橫的或倒的：框之前按「⟲ 左轉」「⟳ 右轉」轉正。跳出可修改的核對清單，按「填入工作單」才放進下面的列；
+    // 照片橫的或倒的：框之前按「左轉」「右轉」轉正。跳出可修改的核對清單，按「填入工作單」才放進下面的列；
     // 不會自動產生、也不會自動儲存。核對清單裡有「重框這頁」；有第二頁（沒標題）就按「再拍一頁」，一樣框兩次，接在後面。
     const WO_PHOTO_MAX_EDGE = 2400;                                   // 轉正後的照片長邊最多 2400 像素（手機記憶體）
     const WO_CROP_EDGES = [[2000, 0.9], [1600, 0.85], [1200, 0.8]];   // 框出來的圖：長邊像素、JPEG 品質；太大就退一階
@@ -5773,7 +5808,7 @@
     let woPhotoAppendNext = false;
     let woPhotoLast = null;   // 最近一張照片（還在核對時留著，給「重框這頁」用）：{ src, w, h, rot, rects }
     let woPhotoPageNo = 0;
-    let woCrop = null;        // 框選中的狀態：{ img, rot, fine, rc, step, rects, drag, scale, opts, owned }（v54：fine＝微調角度，rects 是四邊形）
+    let woCrop = null;        // 框選中的狀態：{ img, rot, fine, rc, step, rects, drag, scale, opts, owned }（fine＝微調角度，rects 是四邊形）
     function woPhotoCanUse() { return authRole === 'A' && !!authPassword; }
     function woPhotoApplyRole() {
       const bar = document.getElementById('woPhotoBar');
@@ -5812,7 +5847,7 @@
     }
     function woPhotoRelease(img) { try { if (img && img.src && img.src.close) img.src.close(); } catch (e) {} }
     // 照片轉到指定角度（順時針 0／90／180／270），長邊最多 WO_PHOTO_MAX_EDGE
-    // v54：fine = 微調角度（度，正的是順時針）；斜轉時畫布放大到包住整張照片，四周補白
+    // fine = 微調角度（度，正的是順時針）；斜轉時畫布放大到包住整張照片，四周補白
     function woPhotoRotCanvas(img, rot, fine) {
       fine = +fine || 0;
       const k = Math.min(1, WO_PHOTO_MAX_EDGE / Math.max(img.w, img.h));
@@ -5828,7 +5863,7 @@
       g.drawImage(img.src, -dw / 2, -dh / 2, dw, dh);
       return cv;
     }
-    // ---------- v54：框是四邊形（四個角可以各自拉，貼著斜的欄位）----------
+    // ---------- 框是四邊形（四個角可以各自拉，貼著斜的欄位）----------
     // r.q = [左上, 右上, 右下, 左下]（照片座標）；r.x/y/w/h = 包住它的正長方形（畫標籤、舊的檢查沿用）
     function woQuad(q) {
       const xs = q.map(p => p.x), ys = q.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys);
@@ -5974,7 +6009,7 @@
       return rows.filter(r => r.big >= med * 0.5).map(r => ({ top: y + r.y0 / k, bottom: y + (r.y1 + 1) / k }));
     }
     // 裁出框起來的範圍（加白邊），輸出 JPEG；也回傳裡面每一行字的上下位置
-    // v54：斜的四邊形先拉成正的單欄圖再送；每一行字的位置換回照片上、沿 dir（兩框往下的方向）量，兩欄才配得起來
+    // 斜的四邊形先拉成正的單欄圖再送；每一行字的位置換回照片上、沿 dir（兩框往下的方向）量，兩欄才配得起來
     function woPhotoCrop(rc, r, dir) {
       const dv = dir || { x: 0, y: 1 }, q = woQuadOf(r), e = 0.01;
       const upright = Math.abs(q[0].y - q[1].y) < e && Math.abs(q[3].y - q[2].y) < e && Math.abs(q[0].x - q[3].x) < e && Math.abs(q[1].x - q[2].x) < e;
@@ -6106,12 +6141,12 @@
       woCropOpen(woPhotoLast, { append: false, replace: true });
     }
 
-    // ---------- v55：方法一，自動找表格線，切出「BC No.」和「數量」兩欄 ----------
+    // ---------- 方法一，自動找表格線，切出「BC No.」和「數量」兩欄 ----------
     // 先找照片裡的直線和橫線（比附近暗一截、細、連成一大塊的點），再依欄寬比（BC No.：型式車種：數量：彈簧）認出是哪兩欄。
     // 紙斜拍、遠近不同時，每條欄線各自擬合，框跟著斜；表格是橫的或倒的時，自己轉正。
-    // 找到後先給人看（第 3 步「確認」），按「開始辨識」才送；找不到就照 v54 手動框。
+    // 找到後先給人看（第 3 步「確認」），按「開始辨識」才送；找不到就改成手動框。
     const WO_GRID_ON = true;
-    // v55 方法一：自動找表格線，找出「BC No.」和「數量」兩欄（純函式；網頁和 node 測試共用同一份）
+    // 方法一：自動找表格線，找出「BC No.」和「數量」兩欄（純函式；網頁和 node 測試共用同一份）
     // 輸入：灰階 lum（Uint8Array，W×H，長邊建議 ≤1200）。輸出：{ ok, rot, code:[4點], qty:[4點], score, why }
     // rot＝照片要再順時針轉幾度字才會正（0／90／180／270）；rot≠0 時 code／qty 不算數，轉好後要再找一次
     const WO_GRID_T = [0.53, 1, 0.215, 0.52];   // BC No.、型式車種、數量、彈簧 欄寬比（以型式車種為 1，量自真實工作單）
@@ -6314,11 +6349,10 @@
       else { c.rects = [null, null]; c.step = 1; c.auto = 'miss'; }
       woCropLayout();
     }
-    // ---------- v55 end ----------
 
-    // ---------- v52：框選畫面 ----------
+    // ---------- 框選畫面 ----------
     const WO_CROP_STEPS = [
-      { title: '第 1 步／共 2 步：框「BC No.」那一欄', hint: '用手指（或滑鼠）從第一列的圖號拖到最後一列，框住整欄圖號；不要框到型式車種。欄位太小可以按「＋」或用兩指放大。框好後可以拉邊調整、按住框裡面移動；四個角可以各自拉，紙拍斜了就把角拉到斜的欄線上。也可以先按「↺1°」「↻1°」把欄線轉直。要重畫就在框外拖曳，或按「重框」。', label: 'BC No.', color: '#3b82f6', fill: 'rgba(59,130,246,0.18)' },
+      { title: '第 1 步／共 2 步：框「BC No.」那一欄', hint: '用手指（或滑鼠）從第一列的圖號拖到最後一列，框住整欄圖號；不要框到型式車種。欄位太小可以按「＋」或用兩指放大。框好後可以拉邊調整、按住框裡面移動；四個角可以各自拉，紙拍斜了就把角拉到斜的欄線上。也可以先按「左 1°」「右 1°」把欄線轉直。要重畫就在框外拖曳，或按「重框」。', label: 'BC No.', color: '#3b82f6', fill: 'rgba(59,130,246,0.18)' },
       { title: '第 2 步／共 2 步：框「數量」那一欄', hint: '一樣從第一列框到最後一列，框住整欄數量；不要框到型式車種和彈簧。框好後一樣可以拉邊、拉角調整。框完按「開始辨識」。', label: '數量', color: '#22c55e', fill: 'rgba(34,197,94,0.18)' },
       { title: '自動找到兩欄，請確認', hint: '藍框是「BC No.」，綠框是「數量」。框對了就按「開始辨識」。框歪了按「調整框」，可以拉邊、拉角，再一步一步確認；完全不對就按「改成手動框」。', label: '', color: '#e5e7eb', fill: '' }
     ];
@@ -6341,7 +6375,7 @@
           <p class="wc-step text-base font-bold text-gray-100" aria-live="polite"></p>
           <p class="wc-hint text-xs text-gray-400"></p>
           <p class="wc-auto hidden text-xs" aria-live="polite"></p>
-          <p class="wc-rot-hint hidden text-xs text-amber-400">照片是橫的？先按「⟲ 左轉」或「⟳ 右轉」把字轉正再框（轉向後要重新框）。</p>
+          <p class="wc-rot-hint hidden text-xs text-amber-400">照片是橫的？先按「左轉」或「右轉」把字轉正再框（轉向後要重新框）。</p>
         </div>
         <div class="wc-stage relative flex-1 min-h-0 overflow-hidden px-2">
           <canvas class="wc-canvas select-none block" style="touch-action:none;cursor:crosshair"></canvas>
@@ -6352,11 +6386,11 @@
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-3 border-t border-gray-800">
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" class="wc-rotl ${gray}" title="照片往左轉 90°">⟲ 左轉</button>
-            <button type="button" class="wc-rotr ${gray}" title="照片往右轉 90°">⟳ 右轉</button>
-            <button type="button" class="wc-finel ${gray}" title="照片往左微轉 1°" aria-label="往左微轉 1 度">↺1°</button>
+            <button type="button" class="wc-rotl ${gray}" title="照片往左轉 90°">左轉</button>
+            <button type="button" class="wc-rotr ${gray}" title="照片往右轉 90°">右轉</button>
+            <button type="button" class="wc-finel ${gray}" title="照片往左微轉 1°" aria-label="往左微轉 1 度">左 1°</button>
             <span class="wc-fine text-xs text-gray-300 w-9 text-center" aria-live="polite">0°</span>
-            <button type="button" class="wc-finer ${gray}" title="照片往右微轉 1°" aria-label="往右微轉 1 度">↻1°</button>
+            <button type="button" class="wc-finer ${gray}" title="照片往右微轉 1°" aria-label="往右微轉 1 度">右 1°</button>
             <button type="button" class="wc-autobtn ${gray}" title="自動找 BC No. 和數量兩欄">自動找欄</button>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -6376,7 +6410,7 @@
         return raw ? { x, y } : { x: Math.max(0, Math.min(c.rc.width, x)), y: Math.max(0, Math.min(c.rc.height, y)) };
       };
       const isTouch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
-      // v53：一指在已有的框上＝拉把手改大小／框內移動；在框外拖曳＝重畫；兩指＝放大縮小、移動（手機上欄位很窄，放大再框比較準）
+      // 一指在已有的框上＝拉把手改大小／框內移動；在框外拖曳＝重畫；兩指＝放大縮小、移動（手機上欄位很窄，放大再框比較準）
       const stage = ov.querySelector('.wc-stage');
       const pinchInfo = () => {
         const ps = Array.from(woCrop.ptrs.values());
@@ -6395,7 +6429,7 @@
           woCropDraw();
           return;
         }
-        if (woCrop.step === 3 || woCrop.autoRun) return;          // v55：確認自動找到的兩欄時不畫框，要改先按「調整框」
+        if (woCrop.step === 3 || woCrop.autoRun) return;          // 確認自動找到的兩欄時不畫框，要改先按「調整框」
         const p = toImg(e, true);
         const cur = woCrop.rects[woCrop.step - 1], hit = cur && woCropHit(woCrop, cur, p, isTouch(e));
         if (hit) {                                              // 抓到把手（邊／角）或框內：調整這一步的框
@@ -6488,12 +6522,12 @@
       window.addEventListener('resize', woCropLayout);
       document.addEventListener('keydown', woCropKey, true);
       woCropLayout();
-      if (WO_GRID_ON && !keepRects) woCropAutoStart(true);          // v55：一打開就自動找兩欄（重框這頁時保留原本的框，不自動找）
+      if (WO_GRID_ON && !keepRects) woCropAutoStart(true);          // 一打開就自動找兩欄（重框這頁時保留原本的框，不自動找）
     }
-    // ---------- v53：框好之後可以調整 ----------
+    // ---------- 框好之後可以調整 ----------
     // 看手指（或滑鼠）按在這一步的框的哪裡：{hx, hy} = -1 左／上邊，1 右／下邊，0 不在邊上；(0,0) = 框裡面（整框移動）；null = 離框夠遠（重畫）
     // 觸控範圍比看到的圓點大（手指 24px、滑鼠 10px）；框外側整圈都能抓，框內側最多抓到邊長的 1/3，所以窄框中間還留得下「移動」的地方
-    // v54：框可以是斜的四邊形，用到各邊的距離來判斷；同時靠近左右邊和上下邊＝那個角
+    // 框可以是斜的四邊形，用到各邊的距離來判斷；同時靠近左右邊和上下邊＝那個角
     function woCropHit(c, r, p, touch) {
       const R = (touch ? 24 : 10) / Math.max(1e-6, c.scale), q = woQuadOf(r);
       const seg = (a, b) => { const vx = b.x - a.x, vy = b.y - a.y, l = vx * vx + vy * vy || 1e-9, t = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / l)); return Math.hypot(p.x - a.x - t * vx, p.y - a.y - t * vy); };
@@ -6564,9 +6598,9 @@
       c.rc = woPhotoRotCanvas(c.img, c.rot, c.fine);
       c.rects = [null, null]; c.step = 1; c.drag = null; c.adj = null; c.zoom = 1; c.pinch = null; c.ptrs.clear(); // 轉向後框的位置不對了，從第 1 步重框
       woCropLayout();
-      if (WO_GRID_ON) woCropAutoStart(false);                       // v55：轉向後再自動找一次（照人轉的方向找，不再自己轉）
+      if (WO_GRID_ON) woCropAutoStart(false);                       // 轉向後再自動找一次（照人轉的方向找，不再自己轉）
     }
-    // v54：微調轉正（每次 1°，最多左右各 15°）。已經框好的框跟著照片一起轉，還是框在同一欄上（轉出照片的部分收回照片裡）
+    // 微調轉正（每次 1°，最多左右各 15°）。已經框好的框跟著照片一起轉，還是框在同一欄上（轉出照片的部分收回照片裡）
     const WO_FINE_MAX = 15;
     function woCropFine(delta) {
       const c = woCrop;
@@ -6745,7 +6779,7 @@
       if (data.row_check === 'ok') out.push(`<p class="wp-seq text-xs text-green-400" data-state="ok">序號連續，沒有漏列</p>`);
       else if (data.row_check === 'gap') out.push(`<p class="wp-seq text-xs text-amber-400" data-state="gap">序號中間缺 ${invEsc((data.missing_nos || []).join('、'))}，可能漏讀，請對照原單補上</p>`);
       if (rot) out.push(`<p class="wp-rot text-xs text-gray-500">照片已自動轉 ${invEsc(rot)}° 辨識</p>`);
-      (Array.isArray(data.notes) ? data.notes : []).forEach(t => out.push(`<p class="wp-note text-xs text-amber-400">${invEsc(t)}</p>`)); // v52：框選配對的提示
+      (Array.isArray(data.notes) ? data.notes : []).forEach(t => out.push(`<p class="wp-note text-xs text-amber-400">${invEsc(t)}</p>`)); // 框選配對的提示
       if (dupNos && dupNos.length) out.push(`<p class="wp-dup text-xs text-amber-400">序號 ${invEsc(dupNos.join('、'))} 前面已經有了，是不是重複拍到同一頁？</p>`);
       return out.join('');
     }
@@ -6766,9 +6800,9 @@
       const ok = ov.querySelector('.wp-ok');
       ok.disabled = n === 0;
       ok.classList.toggle('opacity-50', n === 0);
-      woPhotoCheckTotals(ov); // v50：改過、刪過的列也要重新比對單上合計
+      woPhotoCheckTotals(ov); // 改過、刪過的列也要重新比對單上合計
     }
-    // v50：用核對清單裡「目前」的數量重新比對單上合計（使用者改過、刪過列之後也會更新）；沒讀到合計的頁不動
+    // 用核對清單裡「目前」的數量重新比對單上合計（使用者改過、刪過列之後也會更新）；沒讀到合計的頁不動
     function woPhotoCheckTotals(ov) {
       ov.querySelectorAll('.wp-page').forEach(page => {
         const t = page.dataset.total;
@@ -6832,7 +6866,7 @@
           <details class="px-5 pt-2"><summary class="text-xs text-gray-500 cursor-pointer">看最後一頁辨識出來的原文</summary><pre class="wp-raw mt-1 max-h-40 overflow-auto text-[11px] leading-snug text-gray-400 whitespace-pre-wrap bg-gray-950 border border-gray-800 rounded-lg p-2"></pre></details>
           <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
             <div class="flex flex-wrap gap-2">
-              <button type="button" class="wp-more bg-gray-800 hover:bg-gray-700 text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm">📷 再拍一頁</button>
+              <button type="button" class="wp-more bg-gray-800 hover:bg-gray-700 text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm">再拍一頁</button>
               <button type="button" class="wp-reframe bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-3 py-2 rounded-lg border border-gray-700 transition text-sm" title="框錯或讀不好時，用同一張照片重新框（換掉最後一頁）">重框這頁</button>
             </div>
             <div class="flex flex-wrap gap-2">
@@ -6913,7 +6947,7 @@
       if (!d) return [];
       return Array.isArray(d.details) ? woSizeTotals(d) : [];
     }
-    // 儲存就存這些（v41：沒有尺寸的圖號也算，所以能不能存不再只看尺寸合計）
+    // 儲存就存這些（沒有尺寸的圖號也算，所以能不能存不再只看尺寸合計）
     function woCurrentSaveItems() {
       const d = woLastResult;
       return d && Array.isArray(d.details) ? woSaveItems(d) : [];
@@ -6922,7 +6956,7 @@
     function woUpdateSaveBtn() {
       const btn = document.getElementById('woBtnSave');
       if (!btn) return;
-      btn.classList.toggle('hidden', authRole !== 'A' && authRole !== 'B'); // v39：倉庫人員也可以儲存
+      btn.classList.toggle('hidden', authRole !== 'A' && authRole !== 'B'); // 倉庫人員也可以儲存
       const has = woCurrentSaveItems().length > 0;
       btn.disabled = !has || woDirty || !!woSavedId || woSaving;
       btn.classList.toggle('opacity-50', btn.disabled);
@@ -6974,22 +7008,22 @@
         } else if (r.status === 'success') {
           addOrderName(name);
           woSavedId = (r.data && r.data.order_id) || 'saved';
-          woDraftClear(); // v42：存好了，草稿不用留
-          if (r.data && r.data.brand_saved) showInvToast('✅ ' + (r.message || '已儲存'), 'success');
-          else showInvToast('✅ ' + (r.message || '已儲存') + '（後端還沒更新到 v42，這次沒有存到品牌，紀錄會改用圖號對照查品牌）', 'warn'); // v41 後端：照存，只是沒有品牌欄
+          woDraftClear(); // 存好了，草稿不用留
+          if (r.data && r.data.brand_saved) showInvToast(r.message || '已儲存', 'success');
+          else showInvToast((r.message || '已儲存') + '（後端還沒更新到 v42，這次沒有存到品牌，紀錄會改用圖號對照查品牌）', 'warn'); // 舊後端：照存，只是沒有品牌欄
           if (edit) { woEndEdit(); wlAfterChange(); }
         } else if (r.code === 'DUPLICATE' && !allowDup) {
           again = await uiConfirm(edit ? `${r.message}，還要存成這個日期和單名嗎？` : `${r.message}，還要再存一張嗎？`, { okText: edit ? '照樣儲存' : '再存一張' });
         } else if (!handleAuthError(r)) {
           const old = /未知的操作指令|無效的 action/.test(r.message || '');
-          const oldEmpty = body.items.some(woIsEmptyItem) && /尺寸不能用 = \+ - @ 開頭：-|尺寸 - 的數量/.test(r.message || ''); // v40 以前的後端不收 '-'
-          showInvToast(old ? (edit ? '❌ 後端還沒更新編輯功能，請稍後再試' : '❌ 後端還沒更新工作單紀錄功能，請稍後再試')
-            : oldEmpty ? '❌ 後端還沒更新，暫時存不了沒有尺寸的圖號（' + body.items.filter(woIsEmptyItem).map(it => it.drawing_no).join('、') + '），請先把它拿掉再存'
-            : '❌ ' + (r.message || '儲存失敗'), 'error');
+          const oldEmpty = body.items.some(woIsEmptyItem) && /尺寸不能用 = \+ - @ 開頭：-|尺寸 - 的數量/.test(r.message || ''); // 以前的後端不收 '-'
+          showInvToast(old ? (edit ? '後端還沒更新編輯功能，請稍後再試' : '後端還沒更新工作單紀錄功能，請稍後再試')
+            : oldEmpty ? '後端還沒更新，暫時存不了沒有尺寸的圖號（' + body.items.filter(woIsEmptyItem).map(it => it.drawing_no).join('、') + '），請先把它拿掉再存'
+            : r.message || '儲存失敗', 'error');
         }
       } catch (err) {
         console.error(err);
-        showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
       } finally {
         woSaving = false;
         woUpdateSaveBtn();
@@ -6998,12 +7032,12 @@
     }
 
     // ---------- 子頁切換 ----------
-    // 「統計」「分析」分頁只給管理員；「建立工作單」「紀錄」管理員、倉庫人員都有（v39）
+    // 「統計」「分析」分頁只給管理員；「建立工作單」「紀錄」管理員、倉庫人員都有
     const WO_ADMIN_TABS = ['stats', 'analysis'];
     function woApplyRoleTabs() {
       const btn = document.getElementById('woTabBtnForm');
       if (!btn) return;
-      const isAdmin = authRole === 'A' || authRole === 'B'; // v48：統計、分析也給倉庫人員
+      const isAdmin = authRole === 'A' || authRole === 'B'; // 統計、分析也給倉庫人員
       if (!isAdmin && woEditing) woEndEdit(); // 未登入就不能編輯
       btn.classList.toggle('hidden', authRole !== 'A' && authRole !== 'B'); // 建立工作單：管理員、倉庫人員
       ['woTabBtnStats', 'woTabBtnAnalysis'].forEach(id => document.getElementById(id).classList.toggle('hidden', !isAdmin));
@@ -7014,7 +7048,7 @@
         if (onAdminTab) switchWoTab('log', view.classList.contains('hidden'));
       }
       wiApplyRole(); // TEMP v40 import：匯入舊資料按鈕只有管理員
-      woPhotoApplyRole(); // v50：拍照辨識只有管理員
+      woPhotoApplyRole(); // 拍照辨識只有管理員
       if (rdIsRendered('wlResult') && wlLastOrders) renderWorkOrderLog(wlLastOrders.orders, wlLastOrders.total, wlLastOrders.sizeQ, wlLastOrders.drawQ); // 刪除鈕跟著身分
     }
     function rdIsRendered(id) { const el = document.getElementById(id); return !!(el && el.childElementCount); }
@@ -7055,7 +7089,7 @@
         }
         if (!handleAuthError(r)) {
           const old = /未知的操作指令|無效的 action/.test(r.message || '');
-          showInvToast(old ? '❌ 後端還沒更新工作單紀錄功能，請稍後再試' : '❌ ' + (r.message || '查詢失敗'), 'error');
+          showInvToast(old ? '後端還沒更新工作單紀錄功能，請稍後再試' : r.message || '查詢失敗', 'error');
         }
         return null;
       } catch (err) {
@@ -7064,7 +7098,7 @@
           const hit = syncCacheGet('getWorkOrders:' + [payload.from, payload.to, payload.order_name, payload.size, payload.drawing].join('|'));
           if (hit && hit.data) { syncMarkReadStale(hit.at); return hit.data; }
         }
-        showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
         return null;
       } finally {
         if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); }
@@ -7097,7 +7131,7 @@
           order_name: woCleanOrderName(document.getElementById('wlName').value), size: sizeQ, drawing: drawQ }, 'wlBtnLoad', loadWorkOrderLog);
         if (!r) { box.innerHTML = ''; return; }
         wlLastOrders = { orders: Array.isArray(r.data) ? r.data : [], total: Number(r.total) || 0, sizeQ, drawQ,
-          deleted: Array.isArray(r.deleted) ? r.deleted : [], at: Date.now() }; // v39：管理員另外拿到「已刪除（可還原）」
+          deleted: Array.isArray(r.deleted) ? r.deleted : [], at: Date.now() }; // 管理員另外拿到「已刪除（可還原）」
         renderWorkOrderLog(wlLastOrders.orders, wlLastOrders.total, sizeQ, drawQ);
       } finally {
         wlBusy = false;
@@ -7140,15 +7174,15 @@
         const sizeSum = wlSizeSum(items);
         const shownTotal = filtering ? sumQty(items) : o.total;
         const dwCount = groups.filter(g => g.drawing_no).length;
-        // 編輯：只給管理員；每一列都有圖號（v35 之後存的）才能帶回工作單
+        // 編輯：只給管理員；每一列都有圖號（舊資料沒有）才能帶回工作單
         const canEdit = (authRole === 'A' || authRole === 'B') && allItems.length > 0 && allItems.every(it => it.drawing_no);
         const summary = (filtering ? '符合 ' : '') + (hasDw ? `${dwCount} 個圖號、` : '') + `${sizeSum.length} 種尺寸，共 ${shownTotal} 個`;
-        // 有位置的圖號（v36 之後存的）用卡片，跟工作單「各圖號明細」卡片一樣；舊資料沒有位置照原本的表格（同尺寸合併）
+        // 有位置的圖號用卡片，跟工作單「各圖號明細」卡片一樣；舊資料沒有位置照原本的表格（同尺寸合併）
         const groupHTML = groups.map(g => {
           const by = wlCardPositions(g);
           if (by) return `<div class="wl-dw-group wl-dw-card" data-drawing="${invEsc(g.drawing_no)}">${woCardHTML(g.drawing_no, g.drawing_qty, by, null, wlStoredBrands(g.items) || true)}</div>`;
           const list = wlSizeSum(g.items);
-          const noSize = !list.length && g.items.some(woIsEmptyItem); // v41：沒有尺寸的圖號，顯示一列 '-'
+          const noSize = !list.length && g.items.some(woIsEmptyItem); // 沒有尺寸的圖號，顯示一列 '-'
           return `
             <div class="wl-dw-group space-y-1.5" data-drawing="${invEsc(g.drawing_no)}">
               <div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
@@ -7208,11 +7242,11 @@
       });
       wlAppendDeleted(box);
     }
-    // ---------- 紀錄卡片的品牌（v41c）：紀錄沒存品牌，用「圖號對照」查這個圖號在哪些品牌有 ----------
+    // ---------- 紀錄卡片的品牌：紀錄沒存品牌，用「圖號對照」查這個圖號在哪些品牌有 ----------
     // 用現有的 getWorkOrder（建立工作單用的唯讀查詢，管理員和倉庫人員都能用）：先拿全部品牌，再把「圖號×每個品牌」丟進去，查得到的就是對照的品牌。
     // 只查打開的單、查過的圖號記起來（每次按「查詢紀錄」重查）；查不到就不顯示那一行；查詢失敗也不影響紀錄。
     let wlBrandCache = {}, wlBrandCos = null, wlBrandWait = {};
-    // v42：這張單存了品牌（工作單紀錄的「品牌」欄）就直接用；舊資料沒有才去圖號對照查
+    // 這張單存了品牌（工作單紀錄的「品牌」欄）就直接用；舊資料沒有才去圖號對照查
     function wlStoredBrands(items) {
       const out = [];
       (items || []).forEach(it => String(it.brand || '').split(' / ').map(x => x.trim()).filter(Boolean)
@@ -7267,7 +7301,7 @@
         keys.forEach(k => { delete wlBrandWait[k]; });
       }
     }
-    // ---------- 編輯紀錄裡的整張單（v37）----------
+    // ---------- 編輯紀錄裡的整張單 ----------
     // 紀錄沒存品牌：用「圖號對照」找這個圖號在哪些品牌有；有好幾個品牌時，挑各位置尺寸跟紀錄最像的（一樣像就挑第一個）；都找不到就用目前的品牌
     async function woResolveBrands(o, dws) {
       const cos = woCompanies.length ? woCompanies : [woTopCompany()];
@@ -7316,11 +7350,11 @@
       if (woEditing && woEditing.order_id === o.order_id) { switchWoTab('form'); return; }
       const res = await withBusy(btn, async () => {
         try {
-          // 先確認後端有編輯功能（v37）：送空單號，有的話會回「單號不正確」
+          // 先確認後端有編輯功能：送空單號，有的話會回「單號不正確」
           const probe = await invApiPost({ action: 'replaceWorkOrder', password: authPassword, order_id: '' });
-          if (/未知的操作指令|無效的 action/.test(probe.message || '')) return { msg: '❌ 後端還沒更新編輯功能，請稍後再試' };
+          if (/未知的操作指令|無效的 action/.test(probe.message || '')) return { msg: '後端還沒更新編輯功能，請稍後再試' };
           if (handleAuthError(probe)) return { handled: true };
-          // v42：紀錄有存品牌的直接用；沒有的（舊資料）才去圖號對照查
+          // 紀錄有存品牌的直接用；沒有的（舊資料）才去圖號對照查
           const stored = {};
           dws.forEach(d => {
             const hit = (o.items || []).find(it => wlNormDrawing(it.drawing_no) === d.drawing_no && String(it.brand || '').trim());
@@ -7329,11 +7363,11 @@
           const need = dws.filter(d => !stored[d.drawing_no]);
           if (!need.length) return { brands: stored };
           const b = await woResolveBrands(o, need);
-          if (b.r) return handleAuthError(b.r) ? { handled: true } : { msg: '❌ ' + (b.r.message || '讀取圖號對照失敗') };
+          if (b.r) return handleAuthError(b.r) ? { handled: true } : { msg: (b.r.message || '讀取圖號對照失敗') };
           return { brands: Object.assign({}, b.brands, stored) };
         } catch (err) {
           console.error(err);
-          return { msg: '❌ 連線失敗，請檢查網路後再試一次' };
+          return { msg: '連線失敗，請檢查網路後再試一次' };
         }
       }, '讀取中…');
       if (!res || res.handled) return;
@@ -7359,7 +7393,7 @@
       });
       woEditing = { order_id: o.order_id, date: o.date, order_name: o.order_name };
       woShowEditBanner();
-      woDraftSave(); // v42：編輯中的內容也存草稿（重新整理後還能繼續改）
+      woDraftSave(); // 編輯中的內容也存草稿（重新整理後還能繼續改）
       woLastResult = null;
       document.getElementById('woResult').innerHTML = '';
       woSetFresh();
@@ -7387,7 +7421,7 @@
       clearWorkOrder();
     }
 
-    // ---------- v42：建立工作單的草稿（打到一半重新整理、手機把分頁收掉，回來還在） ----------
+    // ---------- 建立工作單的草稿（打到一半重新整理、手機把分頁收掉，回來還在） ----------
     // 只存這台裝置的 localStorage：日期、單名、上面的品牌、每一列的品牌和「圖號,數量」、是不是在編輯哪一張。不存密碼。
     const WO_DRAFT_KEY = 'wo_draft_v1';
     let woDraftTimer = null;
@@ -7482,7 +7516,7 @@
       waClear();                                           // 分析也要重算
     }
 
-    // v39：已刪除（可還原）：只有管理員；刪除後 24 小時內可以還原，之後後端會真的刪掉
+    // 已刪除（可還原）：只有管理員；刪除後 24 小時內可以還原，之後後端會真的刪掉
     function wlRemainText(ms) {
       const m = Math.max(0, Math.floor(ms / 60000));
       if (m < 1) return '即將清除';
@@ -7517,7 +7551,6 @@
       document.getElementById('wsResult').innerHTML = ''; // 統計要重算
       waClear();                                           // 分析也要重算
     }
-
 
     // ==================== TEMP v40 import：匯入舊資料（只有管理員；用完整段拿掉，連同 HTML 的 wiBtnOpen／wiBox 和 woApplyRoleTabs 裡那一行） ====================
     const WO_IMPORT_ENABLED = false; // TEMP v40 import：v41 先關掉（所有人都看不到，管理員也是）；要再打開改成 true
@@ -7583,8 +7616,8 @@
         h += `<div class="wi-errors bg-red-950/60 border border-red-800 rounded-lg p-3 space-y-1"><p class="text-red-300 font-semibold">有 ${d.error_total} 行格式不對，請改好再預覽${d.error_total > errs.length ? `（只列前 ${errs.length} 行）` : ''}</p>
           <ul class="max-h-48 overflow-y-auto text-red-200 text-xs space-y-0.5">${errs.map(e => `<li class="wi-err">${e.line ? `第 ${e.line} 行：` : ''}${invEsc(e.message)}</li>`).join('')}</ul></div>`;
       }
-      if (d.duplicates) h += `<p class="wi-dup text-amber-300 text-xs bg-amber-950/40 border border-amber-800/60 rounded-lg p-2">⚠️ 有 ${d.duplicates} 張單看起來已經匯入過（同一天已經有同單名的紀錄），可能是重複貼了；確定要匯入時會再問你一次。</p>`;
-      if (unknown.length) h += `<p class="wi-brand text-amber-300 text-xs bg-amber-950/40 border border-amber-800/60 rounded-lg p-2">ℹ️ 這些單名不在單名清單裡：${unknown.map(invEsc).join('、')}（還是可以匯入，紀錄也查得到；要在建立工作單的下拉選到，請到「管理」新增）</p>`;
+      if (d.duplicates) h += `<p class="wi-dup text-amber-300 text-xs bg-amber-950/40 border border-amber-800/60 rounded-lg p-2">有 ${d.duplicates} 張單看起來已經匯入過（同一天已經有同單名的紀錄），可能是重複貼了；確定要匯入時會再問你一次。</p>`;
+      if (unknown.length) h += `<p class="wi-brand text-amber-300 text-xs bg-amber-950/40 border border-amber-800/60 rounded-lg p-2">這些單名不在單名清單裡：${unknown.map(invEsc).join('、')}（還是可以匯入，紀錄也查得到；要在建立工作單的下拉選到，請到「管理」新增）</p>`;
       if (list.length) {
         h += `<div class="overflow-auto max-h-80 rounded-lg border border-gray-800"><table class="rv-table w-full text-sm text-gray-200 border-collapse"><thead><tr>
           ${['日期', '單名（品牌）', '尺寸', '合計', ''].map((t, i) => `<th class="px-3 py-1.5 ${i === 2 || i === 3 ? 'text-right' : 'text-left'} font-bold whitespace-nowrap bg-gray-800 border border-gray-700 sticky top-0">${t}</th>`).join('')}</tr></thead><tbody>
@@ -7664,7 +7697,7 @@
         if (!nameMap[nm]) { nameMap[nm] = { name: nm, total: 0, count: 0 }; names.push(nameMap[nm]); }
         nameMap[nm].count++;
         (Array.isArray(o.items) ? o.items : []).forEach(it => {
-          if (woIsEmptyItem(it)) return; // v41：沒有尺寸的圖號只算進圖號排行
+          if (woIsEmptyItem(it)) return; // 沒有尺寸的圖號只算進圖號排行
           const q = Number(it.qty) || 0, k = waSizeKey(it.size);
           if (!sizeMap[k]) { sizeMap[k] = { size: it.size, total: 0, months: {} }; sizes.push(sizeMap[k]); }
           sizeMap[k].total += q;
@@ -7853,7 +7886,7 @@
 
     // ---------- 統計 ----------
     let wsLast = null, wsSortBy = 'total', wsBusy = false, wsMode = 'size';
-    let wsFilter = '', wsFilterExact = false; // v41：統計表的篩選（換排序不清掉；切換依尺寸／依圖號會清掉）
+    let wsFilter = '', wsFilterExact = false; // 統計表的篩選（換排序不清掉；切換依尺寸／依圖號會清掉）
     // 依尺寸／依圖號切換（不用重新查詢）
     function setWsMode(m) {
       const nm = m === 'drawing' ? 'drawing' : 'size';
@@ -7918,7 +7951,7 @@
         bar.appendChild(b);
       });
       tools.appendChild(bar);
-      // v41：篩選框（跟分析的尺寸一樣有自動完成）；打字只重畫表格，不重畫輸入框，游標不會跑掉
+      // 篩選框（跟分析的尺寸一樣有自動完成）；打字只重畫表格，不重畫輸入框，游標不會跑掉
       const fwrap = document.createElement('div');
       fwrap.className = 'w-full sm:w-56';
       const finput = document.createElement('input');
@@ -8309,17 +8342,17 @@
             await rdRefreshPartDates(part.part_no, { date, notes });
           } else if (r.status === 'success') {
             close();
-            uiToast('✅ ' + (r.message || '已新增回廠日期'), 'success');
+            uiToast(r.message || '已新增回廠日期', 'success');
             await rdRefreshPartDates(part.part_no, { date, notes });
           } else if (handleAuthError(r)) {
             close();
           } else {
             const old = /未知的操作指令|無效的 action/.test(r.message || '');
-            showErr(old ? '❌ 後端還沒更新回廠日期功能，請稍後再試' : '❌ ' + (r.message || '新增失敗'));
+            showErr(old ? '後端還沒更新回廠日期功能，請稍後再試' : r.message || '新增失敗');
           }
         } catch (err) {
           console.error(err);
-          showErr('❌ 連線失敗，請檢查網路後再試一次');
+          showErr('連線失敗，請檢查網路後再試一次');
         }
       };
       let confirming = false;
@@ -8404,12 +8437,12 @@
         } else {
           box.innerHTML = '';
           const old = /無效的 action/.test(r.message || '');
-          showInvToast(old ? '❌ 後端還沒更新回廠日期功能，請稍後再試' : '❌ ' + (r.message || '查詢失敗'), 'error');
+          showInvToast(old ? '後端還沒更新回廠日期功能，請稍後再試' : r.message || '查詢失敗', 'error');
         }
       } catch (err) {
         console.error(err);
         box.innerHTML = '';
-        showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
       } finally {
         rdBusy = false;
       }
@@ -8502,11 +8535,11 @@
           loadReturnDates();
           if (pn) await rdRefreshPartDates(pn, null, r.id);
           return true;
-        } else if (!handleAuthError(res)) showInvToast('❌ ' + (res.message || '刪除失敗'), 'error');
+        } else if (!handleAuthError(res)) showInvToast(res.message || '刪除失敗', 'error');
         return false;
       } catch (err) {
         console.error(err);
-        showInvToast('❌ 連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
         return false;
       }
     }
@@ -8515,11 +8548,12 @@
     loadHandlerCache();
     loadAuth();
     applyRoleUI();
+    authWatchStart();   // 登入時限（管理員 1 小時、倉庫人員 12 小時）；已過期就先回到僅查詢
     uiRestoreState();   // 還原上次的畫面（依目前身分）
     uiBindEnterKeys();
     revalidateAuth();
-    syncInit();          // v45：待同步佇列、連上後自動補送
-    syncRegisterSw();    // v45：沒網路時也能打開先前載入過的頁面
+    syncInit();          // 待同步佇列、連上後自動補送
+    syncRegisterSw();    // 沒網路時也能打開先前載入過的頁面
   </script>
 </body>
 </html>
