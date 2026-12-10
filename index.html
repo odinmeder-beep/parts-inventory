@@ -164,7 +164,7 @@
   </aside>
 
   <!-- ==================== 右側主內容區 ==================== -->
-  <main class="flex-1 p-4 md:p-8 overflow-y-auto">
+  <main class="flex-1 p-4 md:p-8 overflow-y-auto flex flex-col">
     <!-- v43：倉庫人員暫停中（只有管理員看得到） -->
     <div id="secBanner" role="status" class="hidden sticky top-0 z-40 -mt-2 mb-4 flex flex-wrap items-center justify-between gap-2 bg-red-900/90 border border-red-700 text-red-100 rounded-lg px-4 py-2.5 text-sm">
       <span id="secBannerText" class="font-semibold"></span>
@@ -740,6 +740,8 @@
         <div id="waResult" class="space-y-4"></div>
       </div>
     </div>
+    <!-- v57：版本號（頁面最下方，每一頁都看得到） -->
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v57</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -3246,6 +3248,31 @@
       return out;
     }
 
+    // v57：和 invApiPost 一樣，但有等待上限（預設 30 秒），超過就中斷並丟出 code = 'TIMEOUT' 的錯誤
+    // 測試時可用 window.__WO_TIMEOUT_MS 暫時改等待上限；正式預設 30000
+    const WO_TIMEOUT_MS = 30000;
+    async function invApiPostTimed(payload, ms) {
+      const ctrl = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(secWithDevice(payload)),
+          signal: ctrl.signal
+        });
+        const out = await res.json();
+        if (out && out.code === 'PAUSED') secOnPaused();
+        return out;
+      } catch (err) {
+        if (timedOut) { const e = new Error('timeout'); e.code = 'TIMEOUT'; throw e; }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     // ---------- v45：網路不穩時先記住，連上後自動補送 ----------
     const SYNC_QUEUE_KEY = 'parts_sync_queue_v1';
     const SYNC_CACHE_KEY = 'parts_read_cache_v1';
@@ -4874,7 +4901,24 @@
       document.getElementById('woResult').innerHTML = '';
       document.getElementById('woLoading').classList.remove('hidden');
       try {
-        const r = await invApiPost({ action: 'getWorkOrder', password: authPassword, items });
+        // v57：超過等待上限、連線失敗或回應不是 JSON → 自動重送一次（getWorkOrder 只查不寫）
+        const woPayload = { action: 'getWorkOrder', password: authPassword, items };
+        const woMs = (typeof window.__WO_TIMEOUT_MS === 'number' && window.__WO_TIMEOUT_MS > 0) ? window.__WO_TIMEOUT_MS : WO_TIMEOUT_MS;
+        const woLoadText = document.querySelector('#woLoading p');
+        let r;
+        try {
+          r = await invApiPostTimed(woPayload, woMs);
+        } catch (e1) {
+          console.warn('generateWorkOrder: first try failed, retrying', e1);
+          if (woLoadText) woLoadText.textContent = '連線較慢，正在重試…';
+          try {
+            r = await invApiPostTimed(woPayload, woMs);
+          } catch (e2) {
+            console.error(e2);
+            showInvToast('連線逾時，請再按一次產生工作單', 'error');
+            return;
+          }
+        }
         if (r.status === 'success' && r.data) {
           if (!woOptsLoaded && Array.isArray(r.data.companies) && r.data.companies.length) setWoCompanies(r.data.companies);
           woLastResult = Object.assign({ mode: 'drawing' }, r.data);
@@ -4891,6 +4935,8 @@
         woBusy = false;
         btn.disabled = false; btn.classList.remove('opacity-60');
         document.getElementById('woLoading').classList.add('hidden');
+        const woLoadTextDone = document.querySelector('#woLoading p'); // v57
+        if (woLoadTextDone) woLoadTextDone.textContent = '正在產生工作單…';
       }
     }
 
