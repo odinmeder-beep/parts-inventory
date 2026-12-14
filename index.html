@@ -750,7 +750,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v62</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v63</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -5104,6 +5104,33 @@
     }
     addWoRow.n = 0;
 
+    // 按「產生工作單」時，有逗號但逗號後面沒填數量的列（「圖號,」）要擋下來；只有圖號、沒有逗號的列照舊算 1
+    function woMissingQtyRows() {
+      const out = [];
+      Array.from(document.querySelectorAll('#woRows .wo-row')).forEach((row, i) => {
+        const inp = row.querySelector('.wo-line');
+        const t = woToHalf(String(inp.value || '')).trim();
+        if (!t) return;
+        const parts = t.split(',');
+        if (parts.length !== 2 || parts[1].trim() !== '') return;
+        const r = woParseLine(t);
+        if (r.error || r.empty) return;
+        out.push({ row: i + 1, text: r.drawing + ',', el: row, inp });
+      });
+      return out;
+    }
+    function woShowMissingQty(list) {
+      list.forEach(m => {
+        const err = m.el.querySelector('.wo-err');
+        err.textContent = '還沒填數量，請先填數量'; err.classList.remove('hidden');
+        m.inp.classList.add('border-red-500'); m.inp.setAttribute('aria-invalid', 'true');
+      });
+      const names = list.map(m => '第 ' + m.row + ' 列「' + m.text + '」');
+      const shown = names.length > 5 ? names.slice(0, 5).join('、') + ' 等共 ' + names.length + ' 列' : names.join('、');
+      showInvToast(shown + '還沒填數量，請先填數量', 'error');
+      list[0].inp.focus();
+    }
+
     // 讀所有列：格式錯就回傳 { error, row（第幾列）, el }；空的列略過
     function readWoItems() {
       const items = [];
@@ -5143,6 +5170,8 @@
       }
       const rd = readWoItems();
       if (rd.bad) { woShowBadRow(rd.bad); return; }
+      const mq = woMissingQtyRows();
+      if (mq.length) { woShowMissingQty(mq); return; }
       const items = rd.items;
       if (!items.length) { showInvToast('請先輸入圖號', 'warn'); return; }
       woLastResult = null;
@@ -6147,10 +6176,10 @@
       if (rc !== rc0) rc.width = 0;
       return out;
     }
-    // 辨識結果轉成核對清單的列：只有圖號，數量一律先放 1（不辨識數量），清單上由人自己改
+    // 辨識結果轉成核對清單的列：只有圖號，數量留空（不預設 1），清單上由人自己填
     function woPhotoPair(d) {
       const rows = [];
-      (Array.isArray(d.code_lines) ? d.code_lines : []).forEach(l => (l.codes || []).forEach(c => rows.push({ drawing: c.code, qty: 1, row_no: null, fixed: !!c.fixed })));
+      (Array.isArray(d.code_lines) ? d.code_lines : []).forEach(l => (l.codes || []).forEach(c => rows.push({ drawing: c.code, qty: '', row_no: null, fixed: !!c.fixed })));
       return {
         rows, total: null, sum: rows.length, total_check: 'none', layout: 'crop', row_check: 'none', missing_nos: [],
         notes: [], cleaned: d.cleaned,
@@ -6813,7 +6842,7 @@
       return `<div class="wp-row space-y-1" data-rowno="${invEsc(r.row_no == null ? '' : r.row_no)}">
           <div class="flex items-center gap-2">
             <span class="wp-no w-9 shrink-0 text-right text-xs text-gray-500">${invEsc(no)}</span>
-            <input type="text" class="wp-line flex-1 min-w-0 bg-gray-950 border ${warn ? 'border-amber-500' : 'border-gray-700'} text-gray-100 rounded-lg px-3 py-2 text-base font-mono focus:outline-none focus:border-blue-500" value="${invEsc(r.drawing + ',' + r.qty)}" aria-label="圖號,數量" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+            <input type="text" class="wp-line flex-1 min-w-0 bg-gray-950 border ${warn ? 'border-amber-500' : 'border-gray-700'} text-gray-100 rounded-lg px-3 py-2 text-base font-mono focus:outline-none focus:border-blue-500" value="${invEsc(r.drawing + ',' + (r.qty == null ? '' : r.qty))}" aria-label="圖號,數量" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
             <button type="button" class="wp-del w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:text-red-400 hover:bg-gray-800 transition" title="刪掉這一列" aria-label="刪掉這一列">✕</button>
           </div>
           ${warn ? `<p class="wp-warn text-xs text-amber-400 pl-11">${invEsc(warn)}</p>` : ''}
@@ -6955,7 +6984,9 @@
             if (!bad) bad = inp;
             return;
           }
-          lines.push(pr.drawing + ',' + pr.qty);
+          // 數量沒填就只填「圖號,」，不補 1；有填數字就照填的數字
+          const qs = v.split(',').length > 1 ? v.split(',')[1].trim() : '';
+          lines.push(qs === '' ? pr.drawing + ',' : pr.drawing + ',' + pr.qty);
         });
         if (bad) { bad.focus(); try { bad.scrollIntoView({ block: 'center' }); } catch (e) {} return; }
         if (!lines.length) { uiToast('沒有可以填入的列', 'warn'); return; }
