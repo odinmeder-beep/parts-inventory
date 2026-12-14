@@ -750,7 +750,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v61</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v62</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -1335,8 +1335,7 @@
         const cacheKey = 'searchKeyword:' + type + ':' + keyword;
         let result, stale = false;
         try {
-          const res = await fetch(url);
-          result = await res.json();
+          result = await apiFetchJson(url);
           if (result && result.status === 'success') { syncCachePut(cacheKey, result); syncMarkReadFresh(); }
         } catch (netErr) {
           const hit = syncCacheGet(cacheKey);
@@ -1356,7 +1355,7 @@
           }
         }
       } catch (err) {
-        uiAlert('連線失敗，請確認網路或 API 設定');
+        uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
         hideAllStatus();
       }
     }
@@ -1379,8 +1378,7 @@
         const cacheKey = 'searchSpec:' + length + '|' + inner + '|' + outer;
         let result;
         try {
-          const res = await fetch(url);
-          result = await res.json();
+          result = await apiFetchJson(url);
           if (result && result.status === 'success') { syncCachePut(cacheKey, result); syncMarkReadFresh(); }
         } catch (netErr) {
           const hit = syncCacheGet(cacheKey);
@@ -1396,7 +1394,7 @@
           hideSpecSuggestions();
         }
       } catch (err) {
-        uiAlert('連線失敗，請確認網路或 API 設定');
+        uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
         hideAllStatus();
       }
     }
@@ -1452,8 +1450,7 @@
 
       try {
         const url = `${API_URL}?action=searchKeyword&keyword=${encodeURIComponent(keyword)}&type=part_no`;
-        const res = await fetch(url, { signal: partNoSearchAbortController.signal });
-        const result = await res.json();
+        const result = await apiFetchJson(url, partNoSearchAbortController.signal);
 
         if (result.status === 'success' && result.data && result.data.length > 0) {
           renderPartNoSuggestions(result.data, activePartNoSelection);
@@ -1600,8 +1597,7 @@
 
       try {
         const url = `${API_URL}?action=searchSpec&length=${encodeURIComponent(length)}&inner=${encodeURIComponent(inner)}&outer=${encodeURIComponent(outer)}`;
-        const res = await fetch(url, { signal: specSearchAbortController.signal });
-        const result = await res.json();
+        const result = await apiFetchJson(url, specSearchAbortController.signal);
 
         if (result.status === 'success' && result.data && result.data.length > 0) {
           renderSpecSuggestions(result.data, activeSpecPartNo);
@@ -2439,7 +2435,7 @@
       } catch (err) {
         console.error(err);
         hideAllStatus();
-        advSetMsg('連線失敗，請檢查網路');
+        advSetMsg(err.apiMessage || '連線失敗，請檢查網路');
       } finally {
         advBusy = false;
       }
@@ -2681,7 +2677,7 @@
         }
       } catch (err) {
         console.error(err);
-        errMsg.innerText = '連線失敗，請檢查網路或 API 設定';
+        errMsg.innerText = err.apiMessage || '連線失敗，請檢查網路或 API 設定';
         errMsg.classList.remove('hidden');
       } finally {
         submitBtn.disabled = false;
@@ -2915,13 +2911,7 @@
       };
 
       try {
-        const res = await fetch(API_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8'
-          },
-          body: JSON.stringify(secWithDevice(payload)) // 附上裝置代號
-        });
+        const res = { json: async () => await invApiPost(payload) };
 
         const result = await res.json();
 
@@ -2960,7 +2950,7 @@
       } catch (err) {
         console.error(err);
         showToast('失敗', false);
-        updateBadge('error', '連線失敗');
+        updateBadge('error', err.apiMessage || '連線失敗');
       } finally {
         saveBtn.disabled = false;
         cancelBtn.disabled = false;
@@ -3011,8 +3001,7 @@
 
       try {
         const url = `${API_URL}?action=searchKeyword&keyword=${encodeURIComponent(keyword)}&type=part_no`;
-        const res = await fetch(url);
-        const result = await res.json();
+        const result = await apiFetchJson(url);
 
         if (result.status === 'success' && result.data && result.data.length > 0) {
           existCachedResults = result.data;
@@ -3285,19 +3274,17 @@
     // ---------- API 呼叫 ----------
     async function invApiGet(params) {
       const qs = Object.keys(params).map(k => `${k}=${encodeURIComponent(params[k])}`).join('&');
-      const res = await fetch(`${API_URL}?${qs}`);
-      return await res.json();
+      return await apiWithRetry(ms => apiTimedFetch(`${API_URL}?${qs}`, null, ms), params);
     }
 
     async function invApiPost(payload) {
       const expired = authGuardRequest(payload); // 登入時間到了就不送
       if (expired) return expired;
-      const res = await fetch(API_URL, {
+      const out = await apiWithRetry(ms => apiTimedFetch(API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(secWithDevice(payload))
-      });
-      const out = await res.json();
+      }, ms), payload);
       if (out && out.code === 'PAUSED') secOnPaused(); // 倉庫人員被暫停
       return out;
     }
@@ -3327,6 +3314,218 @@
       } finally {
         clearTimeout(timer);
       }
+    }
+
+
+    // ---------- 防卡住：等待上限＋自動重送一次（所有後端呼叫共用） ----------
+    // 讀資料：15 秒沒回應 → 自動重送一次。寫資料：15 秒沒回應 → 先重新讀資料確認第一次有沒有成功，確認沒成功才重送；確認不了就不重送。
+    // 拍照辨識：45 秒沒回應 → 自動重送一次（只辨識、不寫資料）。
+    // 測試可用 window.__WO_TIMEOUT_MS（讀寫）和 window.__OCR_TIMEOUT_MS（辨識）改等待上限。
+    const OCR_TIMEOUT_MS = 45000;
+    const API_RETRY_MSG = '連線較慢，正在重試…';
+    const API_UNSURE_MSG = '連線逾時，無法確認剛才的操作有沒有成功，請先查詢確認結果，不要直接重複送出';
+    const API_TIMEOUT_MSG = '連線逾時，請再試一次';
+    const API_WRITE_ACTIONS = ['addMovement', 'deleteMovement', 'addData', 'updateData', 'setPause', 'addHandler', 'removeHandler', 'addOption', 'renameOption', 'deleteOption', 'saveWorkOrder', 'replaceWorkOrder', 'deleteWorkOrder', 'restoreWorkOrder', 'importWorkOrders', 'addDrawing', 'updateDrawing', 'deleteDrawing', 'addReturnDate', 'deleteReturnDate'];
+    function apiLimitMs(action) {
+      const t = window.__WO_TIMEOUT_MS;
+      if (action === 'ocrWorkOrderCols') { const o = window.__OCR_TIMEOUT_MS; return (typeof o === 'number' && o > 0) ? o : OCR_TIMEOUT_MS; }
+      return (typeof t === 'number' && t > 0) ? t : WO_TIMEOUT_MS;
+    }
+    function apiIsWrite(p) {
+      if (!p || API_WRITE_ACTIONS.indexOf(p.action) === -1) return false;
+      if (p.action === 'importWorkOrders' && p.dry_run === true) return false;
+      if (p.action === 'replaceWorkOrder' && !String(p.order_id || '').trim()) return false;
+      return true;
+    }
+    async function apiTimedFetch(url, init, ms, outer) {
+      const ctrl = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, ms);
+      const onOuter = () => ctrl.abort();
+      if (outer) { if (outer.aborted) ctrl.abort(); else outer.addEventListener('abort', onOuter, { once: true }); }
+      try {
+        const res = await fetch(url, Object.assign({}, init || {}, { signal: ctrl.signal }));
+        return await res.json();
+      } catch (err) {
+        if (timedOut) { const e = new Error('timeout'); e.code = 'TIMEOUT'; throw e; }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+        if (outer) outer.removeEventListener('abort', onOuter);
+      }
+    }
+    function apiRetryNotice(payload) {
+      if (payload && payload.action === 'getWorkOrder') console.warn('generateWorkOrder: first try failed, retrying');
+      try { uiToast(API_RETRY_MSG, 'warn'); } catch (e) {}
+      const box = document.getElementById('woLoading');
+      const wo = document.querySelector('#woLoading p');
+      if (wo && box && !box.classList.contains('hidden')) wo.textContent = API_RETRY_MSG;
+    }
+    async function apiCheckPost(payload) {
+      return await apiTimedFetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(secWithDevice(payload)) }, apiLimitMs(payload.action));
+    }
+    async function apiCheckGet(params) {
+      const qs = Object.keys(params).map(k => k + '=' + encodeURIComponent(params[k])).join('&');
+      return await apiTimedFetch(API_URL + '?' + qs, null, apiLimitMs(params.action));
+    }
+    const apiNorm = v => String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase();
+    const apiName = x => apiNorm(typeof x === 'string' ? x : (x && x.name));
+    // 寫入逾時後確認第一次有沒有成功：'landed'（已成功）、'not'（確定沒成功，可以重送）、'unsure'（確認不了）
+    async function apiVerifyWrite(p) {
+      const pw = p.password;
+      const ok = r => r && r.status === 'success';
+      const sameFields = (want, got, skip) => Object.keys(want || {}).every(k => skip.indexOf(k) !== -1 || !(k in got) || String(got[k] == null ? '' : got[k]).trim() === String(want[k] == null ? '' : want[k]).trim());
+      try {
+        switch (p.action) {
+          case 'addData': case 'updateData': {
+            const want = p.action === 'addData' ? p.part_no : ((p.itemData && p.itemData.part_no) || p.part_no);
+            const r = await apiCheckGet({ action: 'searchKeyword', keyword: want, type: 'part_no' });
+            if (!ok(r) || !Array.isArray(r.data)) return 'unsure';
+            const hit = r.data.find(x => apiNorm(x.part_no) === apiNorm(want));
+            if (p.action === 'addData') return hit ? 'landed' : 'not';
+            if (!hit) return 'unsure';
+            return sameFields(p.itemData, hit, []) ? 'landed' : 'not';
+          }
+          case 'addHandler': case 'removeHandler': {
+            const r = await apiCheckPost({ action: 'getHandlers', password: pw });
+            if (!ok(r) || !Array.isArray(r.data)) return 'unsure';
+            const has = r.data.some(n => apiName(n) === apiNorm(p.name));
+            return (p.action === 'addHandler' ? has : !has) ? 'landed' : 'not';
+          }
+          case 'setPause': {
+            const r = await apiCheckPost({ action: 'getPauseStatus', password: pw });
+            if (!ok(r) || !r.data) return 'unsure';
+            const on = p.on === true || p.on === 'true';
+            return (!!r.data.paused === on) ? 'landed' : 'not';
+          }
+          case 'addOption': case 'renameOption': case 'deleteOption': {
+            const r = await apiCheckPost({ action: 'getOptions', password: pw });
+            if (!ok(r) || !r.data) return 'unsure';
+            const list = Array.isArray(r.data[p.type]) ? r.data[p.type] : [];
+            const has = n => list.some(x => apiName(x) === apiNorm(n));
+            if (p.action === 'addOption') return has(p.name) ? 'landed' : 'not';
+            if (p.action === 'deleteOption') return has(p.name) ? 'not' : 'landed';
+            return has(p.new_name) && (apiNorm(p.new_name) === apiNorm(p.old_name) || !has(p.old_name)) ? 'landed' : 'not';
+          }
+          case 'addDrawing': case 'updateDrawing': case 'deleteDrawing': {
+            const get = (b, d) => apiCheckPost({ action: 'getDrawing', password: pw, brand: b, drawing_no: d });
+            if (p.action === 'deleteDrawing') {
+              const r = await get(p.brand, p.drawing_no);
+              if (ok(r)) return 'not';
+              return r && r.code === 'NOT_FOUND' ? 'landed' : 'unsure';
+            }
+            if (p.action === 'addDrawing') {
+              const r = await get(p.brand, p.drawing_no);
+              if (ok(r)) return 'landed';
+              return r && r.code === 'NOT_FOUND' ? 'not' : 'unsure';
+            }
+            const moved = apiNorm(p.brand) !== apiNorm(p.original_brand) || apiNorm(p.drawing_no) !== apiNorm(p.original_drawing_no);
+            const rn = await get(p.brand, p.drawing_no);
+            if (!moved) {
+              if (!ok(rn) || !rn.data) return 'unsure';
+              return sameFields(p, rn.data, ['brand', 'drawing_no', 'action', 'password', 'original_brand', 'original_drawing_no']) ? 'landed' : 'not';
+            }
+            const ro = await get(p.original_brand, p.original_drawing_no);
+            if (ok(rn) && ro && ro.code === 'NOT_FOUND') return 'landed';
+            if (rn && rn.code === 'NOT_FOUND' && ok(ro)) return 'not';
+            return 'unsure';
+          }
+          case 'deleteMovement': {
+            const r = await apiCheckPost({ action: 'getMovementOverview', password: pw, from: '', to: '', keyword: p.doc_no || p.part_no || '' });
+            if (!ok(r) || !r.data || !Array.isArray(r.data.movements) || r.data.truncated) return 'unsure';
+            const doc = String(p.doc_no || '').trim();
+            const still = r.data.movements.some(m => doc ? String(m.doc_no || '') === doc : (Number(m.row) === Number(p.row) && (!p.time || String(m.time) === String(p.time))));
+            return still ? 'not' : 'landed';
+          }
+          case 'deleteReturnDate': case 'addReturnDate': {
+            const r = await apiCheckGet({ action: 'getReturnDates', keyword: '', from: '', to: '' });
+            if (!ok(r)) return 'unsure';
+            const arr = Array.isArray(r.data) ? r.data : (r.data && Array.isArray(r.data.rows) ? r.data.rows : null);
+            if (!arr) return 'unsure';
+            if (p.action === 'deleteReturnDate') return arr.some(x => String(x.id) === String(p.id)) ? 'not' : 'landed';
+            return 'unsure';
+          }
+          case 'deleteWorkOrder': case 'restoreWorkOrder': case 'replaceWorkOrder': {
+            const r = await apiCheckPost({ action: 'getWorkOrders', password: pw });
+            if (!ok(r) || !Array.isArray(r.data)) return 'unsure';
+            const live = r.data, del = Array.isArray(r.deleted) ? r.deleted : [];
+            if (p.action === 'deleteWorkOrder') {
+              if (del.some(o => o.order_id === p.order_id)) return 'landed';
+              if (live.some(o => o.order_id === p.order_id)) return 'not';
+              return 'unsure';
+            }
+            if (p.action === 'restoreWorkOrder') {
+              if (live.some(o => o.order_id === p.order_id)) return 'landed';
+              if (del.some(o => o.order_id === p.order_id)) return 'not';
+              return 'unsure';
+            }
+            const o = live.find(x => x.order_id === p.order_id);
+            if (!o) return 'unsure';
+            if (String(o.date) !== String(p.date) || apiNorm(o.order_name) !== apiNorm(p.order_name)) return 'not';
+            const key = it => [apiNorm(it.size), Number(it.qty), apiNorm(it.drawing_no), apiNorm(it.position)].join('|');
+            const a = (o.items || []).map(key).sort().join(','), b = (p.items || []).map(key).sort().join(',');
+            return a === b ? 'landed' : 'not';
+          }
+        }
+      } catch (e) { return 'unsure'; }
+      return 'unsure';
+    }
+    // 後端本身會用 request_id 擋重複送出的動作：確認不了時重送也不會變兩筆
+    function apiDedupSafe(p) {
+      return !!p.request_id && ['addMovement', 'saveWorkOrder', 'addReturnDate', 'importWorkOrders', 'replaceWorkOrder'].indexOf(p.action) !== -1;
+    }
+    async function apiLandedResult(p) {
+      const out = { status: 'success', verified: true, message: '已完成（剛才的操作其實已經成功）' };
+      try {
+        if (p.action === 'addHandler' || p.action === 'removeHandler') {
+          const r = await apiCheckPost({ action: 'getHandlers', password: p.password });
+          if (r && r.status === 'success' && Array.isArray(r.data)) out.data = r.data;
+          if (p.action === 'addHandler') out.added = true; else out.removed = 1;
+        } else if (p.action === 'setPause') {
+          const on = p.on === true || p.on === 'true';
+          out.data = { paused: on, until: null, by: on ? 'manual' : null };
+        }
+      } catch (e) {}
+      return out;
+    }
+    function apiTimeoutError(msg) { const e = new Error(msg); e.code = 'TIMEOUT'; e.apiMessage = msg; return e; }
+
+    // 送一次；沒回應就依規則處理。send(ms) 要回傳解析好的 JSON
+    async function apiWithRetry(send, payload, outer) {
+      const ms = apiLimitMs(payload && payload.action);
+      try {
+        return await send(ms);
+      } catch (e1) {
+        if (outer && outer.aborted) throw e1;
+        // 讀資料：等太久、斷線、回應不是 JSON 都自動重送一次（和原本「產生工作單」一樣）
+        // 寫資料：只有「等太久沒回應」才進入確認＋重送；斷線等錯誤照原本處理（離線佇列等）
+        if (apiIsWrite(payload) && (!e1 || e1.code !== 'TIMEOUT')) throw e1;
+        if (!apiIsWrite(payload)) {
+          apiRetryNotice(payload);
+          try { return await send(ms); }
+          catch (e2) { if (e2 && e2.code === 'TIMEOUT') throw apiTimeoutError(API_TIMEOUT_MSG); throw e2; }
+        }
+        const v = await apiVerifyWrite(payload);
+        if (v === 'landed') return await apiLandedResult(payload);
+        if (v === 'not' || apiDedupSafe(payload)) {
+          apiRetryNotice(payload);
+          try { return await send(ms); }
+          catch (e2) {
+            const v2 = await apiVerifyWrite(payload);
+            if (v2 === 'landed') return await apiLandedResult(payload);
+            if (apiDedupSafe(payload)) throw e2;
+            return { status: 'error', code: 'UNSURE', message: API_UNSURE_MSG };
+          }
+        }
+        return { status: 'error', code: 'UNSURE', message: API_UNSURE_MSG };
+      }
+    }
+
+    // 直接用網址讀資料的地方（搜尋、建議清單）也走同一套
+    async function apiFetchJson(url, outer) {
+      let action = '';
+      try { action = new URL(url).searchParams.get('action') || ''; } catch (e) {}
+      return await apiWithRetry(ms => apiTimedFetch(url, null, ms, outer), { action: action }, outer);
     }
 
     // ---------- 網路不穩時先記住，連上後自動補送 ----------
@@ -3794,7 +3993,7 @@
             }
           } catch (e) {
             console.error(e);
-            showErr('連線失敗，請檢查網路後再試一次');
+            showErr(err.apiMessage || '連線失敗，請檢查網路後再試一次');
           } finally {
             if (ov.isConnected) btn.disabled = false;
           }
@@ -3957,7 +4156,7 @@
       } catch (err) {
         console.error(err);
         document.getElementById('invScanLoading').classList.add('hidden');
-        uiAlert('連線失敗，請確認網路或 API 設定');
+        uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
         resumeInvScannerSoon();
       }
     }
@@ -4395,7 +4594,7 @@
         return false;
       } catch (err) {
         console.error(err);
-        showInvToast('連線失敗，刪除沒有送出。請連線後再試', 'error');
+        showInvToast(err.apiMessage || '連線失敗，刪除沒有送出。請連線後再試', 'error');
         return false;
       }
     }
@@ -4441,7 +4640,7 @@
       } catch (err) {
         console.error(err);
         box.innerHTML = '';
-        uiAlert('連線失敗，請確認網路或 API 設定');
+        uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
       }
     }
 
@@ -4479,7 +4678,7 @@
       } catch (err) {
         console.error(err);
         box.innerHTML = '';
-        uiAlert('連線失敗，請確認網路或 API 設定');
+        uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
       }
     }
 
@@ -4660,7 +4859,7 @@
         }
       } catch (err) {
         console.error(err);
-        uiAlert('連線失敗，請檢查網路後再試一次。');
+        uiAlert(err.apiMessage || '連線失敗，請檢查網路後再試一次。');
       } finally {
         btn.disabled = false;
         btn.innerText = '新增';
@@ -4684,7 +4883,7 @@
         }
       } catch (err) {
         console.error(err);
-        uiAlert('連線失敗，請檢查網路後再試一次。');
+        uiAlert(err.apiMessage || '連線失敗，請檢查網路後再試一次。');
         renderHandlerModalList();
       }
     }
@@ -4954,23 +5153,15 @@
       document.getElementById('woResult').innerHTML = '';
       document.getElementById('woLoading').classList.remove('hidden');
       try {
-        // 超過等待上限、連線失敗或回應不是 JSON → 自動重送一次（getWorkOrder 只查不寫）
+        // 防卡住：invApiPost 內建等待上限 15 秒、沒回應自動重送一次（getWorkOrder 只查不寫）
         const woPayload = { action: 'getWorkOrder', password: authPassword, items };
-        const woMs = (typeof window.__WO_TIMEOUT_MS === 'number' && window.__WO_TIMEOUT_MS > 0) ? window.__WO_TIMEOUT_MS : WO_TIMEOUT_MS;
-        const woLoadText = document.querySelector('#woLoading p');
         let r;
         try {
-          r = await invApiPostTimed(woPayload, woMs);
-        } catch (e1) {
-          console.warn('generateWorkOrder: first try failed, retrying', e1);
-          if (woLoadText) woLoadText.textContent = '連線較慢，正在重試…';
-          try {
-            r = await invApiPostTimed(woPayload, woMs);
-          } catch (e2) {
-            console.error(e2);
-            showInvToast('連線逾時，請再按一次產生工作單', 'error');
-            return;
-          }
+          r = await invApiPost(woPayload);
+        } catch (e2) {
+          console.error(e2);
+          showInvToast(e2 && e2.code === 'TIMEOUT' ? '連線逾時，請再按一次產生工作單' : (e2 && e2.apiMessage ? e2.apiMessage : '連線逾時，請再按一次產生工作單'), 'error');
+          return;
         }
         if (r.status === 'success' && r.data) {
           if (!woOptsLoaded && Array.isArray(r.data.companies) && r.data.companies.length) setWoCompanies(r.data.companies);
@@ -4983,7 +5174,7 @@
         }
       } catch (err) {
         console.error(err);
-        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast(err.apiMessage || '連線失敗，請檢查網路後再試一次', 'error');
       } finally {
         woBusy = false;
         btn.disabled = false; btn.classList.remove('opacity-60');
@@ -5498,7 +5689,7 @@
         if (r.status !== 'success' && handleAuthError(r)) return null;
         return r;
       } catch (e) {
-        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast(e.apiMessage || '連線失敗，請檢查網路後再試一次', 'error');
         return null;
       } finally { restore(); optBusy = false; }
     }
@@ -5962,7 +6153,7 @@
       (Array.isArray(d.code_lines) ? d.code_lines : []).forEach(l => (l.codes || []).forEach(c => rows.push({ drawing: c.code, qty: 1, row_no: null, fixed: !!c.fixed })));
       return {
         rows, total: null, sum: rows.length, total_check: 'none', layout: 'crop', row_check: 'none', missing_nos: [],
-        notes: ['數量沒有辨識，每列先放 1，請自己照原單改數量'], cleaned: d.cleaned,
+        notes: [], cleaned: d.cleaned,
         raw_text: '【BC No.】\n' + String(d.raw_code || '')
       };
     }
@@ -5975,8 +6166,8 @@
         ov.setAttribute('role', 'alertdialog');
         ov.setAttribute('aria-live', 'polite');
         ov.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-2xl p-6 w-full max-w-xs text-center space-y-3 shadow-2xl">
+            <div class="wp-spinner inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-1" aria-hidden="true"></div>
             <p class="wp-busy-msg text-sm text-gray-100 font-semibold"></p>
-            <p class="text-xs text-gray-400">約需 5～30 秒，請稍候</p>
             <button type="button" class="wp-cancel bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-gray-100 font-semibold px-4 py-2 rounded-lg border border-gray-700 transition text-sm">取消</button>
           </div>`;
         ov.querySelector('.wp-cancel').addEventListener('click', () => { woPhotoToken++; woPhotoBusy = false; woPhotoBusyHide(); });
@@ -6583,7 +6774,7 @@
         catch (e) { uiToast('裁切照片失敗，請重框或換一張照片', 'error'); return; }
         let out;
         try { out = await invApiPost({ action: 'ocrWorkOrderCols', password: authPassword, code_image: a.image, qty_image: a.image, mime_type: 'image/jpeg' }); }
-        catch (e) { if (my === woPhotoToken) uiToast('連線失敗，請檢查網路後再試', 'error'); return; }
+        catch (e) { if (my === woPhotoToken) uiToast(e.apiMessage || '連線失敗，請檢查網路後再試', 'error'); return; }
         if (my !== woPhotoToken || woCrop !== c) return;
         if (handleAuthError(out)) return;
         if (!out || out.status !== 'success' || !out.data) {
@@ -6718,7 +6909,6 @@
       ov.innerHTML = `<div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl">
           <div class="px-5 pt-5 pb-3 space-y-1">
             <h3 class="text-base font-bold text-gray-100">拍照辨識結果：共 <span class="wp-count">0</span> 列</h3>
-            <p class="text-xs text-gray-400">只讀「BC No.」，數量先全部放 1，請自己照原單改。請對照原單改錯、刪掉多的列；有第二頁就按「再拍一頁」。確認後才填進工作單（不會自動產生或儲存）。</p>
           </div>
           <div class="wp-list flex-1 overflow-y-auto px-5 py-1 space-y-4"></div>
           <p class="wp-empty hidden px-5 py-2 text-sm text-gray-500">沒有任何一列了</p>
@@ -6882,7 +7072,7 @@
         }
       } catch (err) {
         console.error(err);
-        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast(err.apiMessage || '連線失敗，請檢查網路後再試一次', 'error');
       } finally {
         woSaving = false;
         woUpdateSaveBtn();
@@ -6957,7 +7147,7 @@
           const hit = syncCacheGet('getWorkOrders:' + [payload.from, payload.to, payload.order_name, payload.size, payload.drawing].join('|'));
           if (hit && hit.data) { syncMarkReadStale(hit.at); return hit.data; }
         }
-        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast(err.apiMessage || '連線失敗，請檢查網路後再試一次', 'error');
         return null;
       } finally {
         if (btn) { btn.disabled = false; btn.classList.remove('opacity-60'); }
@@ -7226,7 +7416,7 @@
           return { brands: Object.assign({}, b.brands, stored) };
         } catch (err) {
           console.error(err);
-          return { msg: '連線失敗，請檢查網路後再試一次' };
+          return { msg: (typeof err !== 'undefined' && err && err.apiMessage) || '連線失敗，請檢查網路後再試一次' };
         }
       }, '讀取中…');
       if (!res || res.handled) return;
@@ -7984,7 +8174,7 @@
       } catch (err) {
         console.error(err);
         showToast('失敗', false);
-        setDwBadge('error', '連線失敗，請檢查網路');
+        setDwBadge('error', err.apiMessage || '連線失敗，請檢查網路');
         return null;
       } finally {
         dwBusy = false;
@@ -8211,7 +8401,7 @@
           }
         } catch (err) {
           console.error(err);
-          showErr('連線失敗，請檢查網路後再試一次');
+          showErr(err.apiMessage || '連線失敗，請檢查網路後再試一次');
         }
       };
       let confirming = false;
@@ -8301,7 +8491,7 @@
       } catch (err) {
         console.error(err);
         box.innerHTML = '';
-        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast(err.apiMessage || '連線失敗，請檢查網路後再試一次', 'error');
       } finally {
         rdBusy = false;
       }
@@ -8398,7 +8588,7 @@
         return false;
       } catch (err) {
         console.error(err);
-        showInvToast('連線失敗，請檢查網路後再試一次', 'error');
+        showInvToast(err.apiMessage || '連線失敗，請檢查網路後再試一次', 'error');
         return false;
       }
     }
