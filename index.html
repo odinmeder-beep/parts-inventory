@@ -752,7 +752,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v64</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v65</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -2143,6 +2143,44 @@
       const d = (lastResultList || []).find(x => x && x.part_no === partNo) || { part_no: partNo };
       rdOpenQuickModal(d);
     }
+    // 出入庫卡片的回廠日期：管理員、倉庫人員點日期就能刪除（走回廠日期分頁同一個 deleteReturnDate：先確認、再刪）
+    function invReturnChipsHTML(list) {
+      if (!(authRole === 'A' || authRole === 'B') || !list.every(r => r && r.id)) return rdChipsHTML(list);
+      const today = woToday();
+      return `<span class="inline-flex flex-wrap gap-1.5">${list.map((r, i) => {
+        const st = rdStatus(r.date, today);
+        const tip = ` title="${r.notes ? invEsc(r.notes) + '（' : ''}點一下刪除這筆回廠日期${r.notes ? '）' : ''}"`;
+        return `<button type="button" data-inv-rd="${i}"${tip} class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border font-mono text-sm cursor-pointer hover:opacity-75 transition ${RD_CLS[st]}">${invEsc(r.date)}<span class="font-sans text-xs opacity-80">${invEsc(rdLabel(r.date, today))}</span></button>`;
+      }).join('')}</span>`;
+    }
+    async function invReturnChipClick(btn) {
+      const p = invCurrentPart && invCurrentPart.part;
+      if (!p || (authRole !== 'A' && authRole !== 'B')) return;
+      const r = (Array.isArray(p.return_dates) ? p.return_dates : [])[Number(btn.dataset.invRd)];
+      if (!r || !r.id) return;
+      const ok = await deleteReturnDate({ id: r.id, date: r.date }, btn, p.part_no);
+      if (!ok) return;
+      // 只更新卡片上的回廠日期（不重畫整張卡片，免得清掉已填的數量、備註）
+      let list = null;
+      try {
+        const res = await invApiGet({ action: 'getStock', part_no: p.part_no, limit: 5 });
+        if (res && res.status === 'success' && res.data && res.data.part && res.data.part.part_no === p.part_no && Array.isArray(res.data.part.return_dates)) {
+          list = res.data.part.return_dates;
+          syncCachePut('getStock:' + String(p.part_no).trim().toUpperCase(), res);
+        }
+      } catch (e) { /* 讀不到就在本機拿掉剛刪的那筆 */ }
+      if (!invCurrentPart || invCurrentPart.part !== p) return;
+      if (!list) list = (Array.isArray(p.return_dates) ? p.return_dates : []).filter(x => x && x.id !== r.id);
+      p.return_dates = list;
+      const rdBox = document.getElementById('invPartReturn');
+      rdBox.innerHTML = list.length ? `<span class="text-gray-400 text-sm">回廠日期</span><div class="mt-1">${invReturnChipsHTML(list)}</div>` : '';
+      rdBox.classList.toggle('hidden', !list.length);
+    }
+    document.getElementById('invPartReturn').addEventListener('click', e => {
+      const b = e.target.closest('[data-inv-rd]');
+      if (b) invReturnChipClick(b);
+    });
+
     // 配件查詢（卡片、清單）刪除回廠日期：刪的是「那一筆回廠紀錄」，不是清空全部；線上限定，不進待同步佇列
     function quickDeleteReturnDate(partNo, btn) {
       if (authRole !== 'A' && authRole !== 'B') return;
@@ -4175,7 +4213,7 @@
       document.getElementById('invPartLoc').innerText = p.location_in || '無';
       const rdBox = document.getElementById('invPartReturn');
       const rdList = Array.isArray(p.return_dates) ? p.return_dates : [];
-      rdBox.innerHTML = rdList.length ? `<span class="text-gray-400 text-sm">回廠日期</span><div class="mt-1">${rdChipsHTML(rdList)}</div>` : '';
+      rdBox.innerHTML = rdList.length ? `<span class="text-gray-400 text-sm">回廠日期</span><div class="mt-1">${invReturnChipsHTML(rdList)}</div>` : '';
       rdBox.classList.toggle('hidden', !rdList.length);
       const isLow = d.safety !== null && d.safety !== undefined && d.safety !== '' && Number(d.stock) <= Number(d.safety);
       document.getElementById('invLowWarn').classList.toggle('hidden', !isLow);
