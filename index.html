@@ -83,6 +83,8 @@
     .rv-table .rv-name { min-width: 8rem; max-width: 14rem; }
     .rv-table .rv-notes { min-width: 10rem; max-width: 20rem; }
     .rv-table .rv-idx { width: 3.5rem; text-align: center; }
+    /* 清單模式的結果表格：表格再寬也不把上面的查詢區撐寬（平板直放、手機時「清除」才不會被推到畫面外），表格在自己的框裡左右滑 */
+    #resultContainer > .overflow-x-auto { width: 0; min-width: 100%; }
     /* 序號改成可點（到出入庫），手機和平板都顯示、好按 */
     .qj-idx {
       display: inline-flex; align-items: center; justify-content: center;
@@ -750,7 +752,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v63</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v64</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
