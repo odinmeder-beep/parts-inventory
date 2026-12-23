@@ -752,7 +752,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v67</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v68</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -4995,8 +4995,11 @@
         addWoRow(false);
         document.getElementById('woDate').value = woToday();
         const lr = wlLogDefaultRange(woToday()); // 紀錄、統計、分析：預設今天 ～ 下個月同一天
-        ['wlFrom', 'wsFrom', 'waFrom'].forEach(id => { document.getElementById(id).value = lr.from; });
-        ['wlTo', 'wsTo', 'waTo'].forEach(id => { document.getElementById(id).value = lr.to; });
+        const lrLog = wlLogSixMonthsRange(woToday()); // v68 紀錄：預設今天 ～ 六個月後同一天
+        ['wsFrom', 'waFrom'].forEach(id => { document.getElementById(id).value = lr.from; });
+        ['wsTo', 'waTo'].forEach(id => { document.getElementById(id).value = lr.to; });
+        document.getElementById('wlFrom').value = lrLog.from;
+        document.getElementById('wlTo').value = lrLog.to;
         // 產生工作單之後又改了輸入：要重新產生才能儲存（日期、單名不算）
         const dirty = () => { if (woLastResult && !woDirty) { woDirty = true; woUpdateSaveBtn(); } };
         const box = document.getElementById('woDrawingBox');
@@ -5531,6 +5534,15 @@
       const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), d = Number(today.slice(8, 10));
       const p = n => String(n).padStart(2, '0');
       const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+      const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
+      return { from: today, to: `${ny}-${p(nm)}-${p(Math.min(d, last))}` };
+    }
+    // v68 紀錄頁預設區間：今天 ～ 六個月後同一天（六個月後沒有這天就用那個月最後一天）
+    function wlLogSixMonthsRange(today) {
+      const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)), d = Number(today.slice(8, 10));
+      const p = n => String(n).padStart(2, '0');
+      const t = (m - 1) + 6;
+      const ny = y + Math.floor(t / 12), nm = (t % 12) + 1;
       const last = new Date(Date.UTC(ny, nm, 0)).getUTCDate();
       return { from: today, to: `${ny}-${p(nm)}-${p(Math.min(d, last))}` };
     }
