@@ -93,10 +93,14 @@
     #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 100%; max-width: none; }
     #invLookupResult > .overflow-x-auto { width: 0; min-width: 100%; }
     #invLookupStockInfo { width: 0; min-width: 100%; }
-    /* 電腦上的庫存異動查詢：顯示查詢結果時縮小為可用寬度的 60%，左右置中；手機和平板不變 */
+    /* 電腦上的出入庫總覽、庫存異動查詢結果：縮小為可用寬度的 54%，左右置中；手機和平板不變 */
     @media (min-width: 1200px) {
+      #viewInventory:has(> #invBoxOverview:not(.hidden)),
       #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMovements),
-      #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 60%; max-width: none; margin-left: auto; margin-right: auto; }
+      #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 54%; max-width: none; margin-left: auto; margin-right: auto; }
+      #moResult > .overflow-x-auto { overflow-x: auto; }
+      #moResult > .overflow-x-auto::-webkit-scrollbar { height: 10px; }
+      #moResult > .overflow-x-auto::-webkit-scrollbar-thumb { background: #9ca3af; border-radius: 5px; }
     }
     #woDrawingBox .wo-seq { flex: 0 0 1.5rem; text-align: center; font-size: 0.75rem; color: #9ca3af; font-variant-numeric: tabular-nums; white-space: nowrap; }
     @media (min-width: 600px) {
@@ -530,11 +534,31 @@
             <button type="button" id="invLookupModeName" data-mode="name" onclick="setInvLookupMode('name')" aria-pressed="false" class="flex-1 px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">名稱</button>
             <button type="button" id="invLookupModeSpec" data-mode="spec" onclick="setInvLookupMode('spec')" aria-pressed="false" class="flex-1 px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">尺寸</button>
           </div>
-          <div>
+          <div id="invLookupKeywordBox">
             <label id="invLookupLabel" for="invLookupPartNo" class="block text-xs font-medium text-gray-400 mb-1">料號</label>
             <input type="text" id="invLookupPartNo" placeholder=""
                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); invLookup(); }"
                    class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
+          </div>
+          <div id="invLookupSpecBox" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="min-w-0">
+              <label for="invLookupLength" class="block text-xs font-medium text-gray-400 mb-1">長度</label>
+              <input type="number" step="any" id="invLookupLength" placeholder=""
+                     onkeydown="if(event.key === 'Enter'){ event.preventDefault(); invLookup(); }"
+                     class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+            </div>
+            <div class="min-w-0">
+              <label for="invLookupInner" class="block text-xs font-medium text-gray-400 mb-1">內徑</label>
+              <input type="number" step="any" id="invLookupInner" placeholder=""
+                     onkeydown="if(event.key === 'Enter'){ event.preventDefault(); invLookup(); }"
+                     class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+            </div>
+            <div class="min-w-0">
+              <label for="invLookupOuter" class="block text-xs font-medium text-gray-400 mb-1">外徑</label>
+              <input type="number" step="any" id="invLookupOuter" placeholder=""
+                     onkeydown="if(event.key === 'Enter'){ event.preventDefault(); invLookup(); }"
+                     class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 focus:outline-none focus:border-blue-500">
+            </div>
           </div>
           <button onclick="invLookup()" class="w-full bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold py-2.5 rounded-lg transition shadow-lg shadow-blue-600/30">查詢庫存與異動</button>
         </div>
@@ -774,7 +798,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v72</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v73</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -4953,7 +4977,7 @@
     const INV_LOOKUP_MODES = {
       part_no: { label: '料號', placeholder: '', empty: '請輸入料號！' },
       name: { label: '名稱', placeholder: '', empty: '請輸入名稱關鍵字！' },
-      spec: { label: '尺寸', placeholder: '', empty: '請輸入尺寸！' }
+      spec: { label: '尺寸', placeholder: '', empty: '請至少輸入一項尺寸數據（長度、內徑或外徑）！' }
     };
     function setInvLookupMode(mode) {
       if (!INV_LOOKUP_MODES[mode]) mode = 'part_no';
@@ -4966,6 +4990,8 @@
       });
       document.getElementById('invLookupLabel').textContent = INV_LOOKUP_MODES[mode].label;
       document.getElementById('invLookupPartNo').placeholder = INV_LOOKUP_MODES[mode].placeholder;
+      document.getElementById('invLookupKeywordBox').classList.toggle('hidden', mode === 'spec');
+      document.getElementById('invLookupSpecBox').classList.toggle('hidden', mode !== 'spec');
     }
     function invLookupNotFound(box, msg) {
       box.innerHTML = '<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">' + invEsc(msg) + '</div>';
@@ -4974,32 +5000,19 @@
       document.getElementById('invBoxScan').appendChild(document.getElementById('invPartReturn'));
       box.innerHTML = '<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>查詢中…</p></div>';
     }
-    // 尺寸：輸入「長*內*外」時依序對應三欄；只輸入一個數字時，長度、內徑、外徑任一包含就算符合
-    async function invLookupSearchSpec(keyword) {
-      const star = keyword.search(/[*＊×]/);
-      const parts = keyword.split(/[*＊×]/).map(x => x.trim());
-      if (star !== -1 && parts.length <= 3) {
-        const r = await invApiGet({ action: 'searchSpec', length: parts[0] || '', inner: parts[1] || '', outer: parts[2] || '' });
-        if (r.status !== 'success') return r;
-        const list = r.data || [];
-        return { status: 'success', data: list, capped: list.length >= 50 };
-      }
-      const seen = new Set(), merged = [];
-      let capped = false;
-      for (const field of ['length', 'inner', 'outer']) {
-        const q = { action: 'searchSpec', length: '', inner: '', outer: '' };
-        q[field] = keyword;
-        const r = await invApiGet(q);
-        if (r.status !== 'success') return r;
-        const list = r.data || [];
-        if (list.length >= 50) capped = true;
-        list.forEach(it => {
-          const k = String(it.part_no || '').trim().toUpperCase();
-          if (!seen.has(k)) { seen.add(k); merged.push(it); }
-        });
-      }
-      if (merged.length > 50) capped = true;
-      return { status: 'success', data: merged.slice(0, 50), capped };
+    // 尺寸：和配件資料查詢一樣，分別用長度、內徑、外徑查詢；空白的欄位不限制
+    function invLookupSpecValues() {
+      return {
+        length: document.getElementById('invLookupLength').value.trim(),
+        inner: document.getElementById('invLookupInner').value.trim(),
+        outer: document.getElementById('invLookupOuter').value.trim()
+      };
+    }
+    async function invLookupSearchSpec(spec) {
+      const r = await invApiGet({ action: 'searchSpec', length: spec.length, inner: spec.inner, outer: spec.outer });
+      if (r.status !== 'success') return r;
+      const list = r.data || [];
+      return { status: 'success', data: list, capped: list.length >= 50 };
     }
     function renderInvLookupMatches(box, list, capped) {
       const stockText = d => (d.stock === 0 || d.stock) ? String(d.stock) : '—';
@@ -5048,7 +5061,8 @@
       const partNo = document.getElementById('invLookupPartNo').value.trim();
       const box = document.getElementById('invLookupResult');
       const mode = invLookupMode;
-      if (!partNo) { uiAlert(INV_LOOKUP_MODES[mode].empty); return; }
+      const spec = mode === 'spec' ? invLookupSpecValues() : null;
+      if (mode === 'spec' ? !(spec.length || spec.inner || spec.outer) : !partNo) { uiAlert(INV_LOOKUP_MODES[mode].empty); return; }
       const seq = ++invLookupSeq;
       invLookupLoading(box);
       try {
@@ -5067,7 +5081,7 @@
           }
         }
         // 不是完整料號，或選了名稱／尺寸：模糊查詢
-        const found = mode === 'spec' ? await invLookupSearchSpec(partNo)
+        const found = mode === 'spec' ? await invLookupSearchSpec(spec)
           : await invApiGet({ action: 'searchKeyword', keyword: partNo, type: mode });
         if (seq !== invLookupSeq) return;
         if (found.status !== 'success') {
