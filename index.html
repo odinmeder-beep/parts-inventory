@@ -85,6 +85,8 @@
     .rv-table .rv-idx { width: 3.5rem; text-align: center; }
     /* 清單模式的結果表格：表格再寬也不把上面的查詢區撐寬（平板直放、手機時「清除」才不會被推到畫面外），表格在自己的框裡左右滑 */
     #resultContainer > .overflow-x-auto { width: 0; min-width: 100%; }
+    #moResult > .overflow-x-auto { width: 0; min-width: 100%; }
+    #moResult tr[data-mo-pending] > td { border-top-color: #b45309; border-bottom-color: #b45309; }
     /* 序號改成可點（到出入庫），手機和平板都顯示、好按 */
     .qj-idx {
       display: inline-flex; align-items: center; justify-content: center;
@@ -334,8 +336,7 @@
                   class="hidden text-sm font-semibold text-blue-300 hover:text-blue-200 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg px-3 py-2 transition">← 返回查詢</button>
         </div>
         <div class="flex flex-wrap bg-gray-900 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1">
-          <button id="invTabBtnScan" onclick="switchInvTab('scan')" class="px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition">出入庫</button>
-          <button id="invTabBtnOverview" onclick="switchInvTab('overview')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">出入庫總覽</button>
+          <button id="invTabBtnOverview" onclick="switchInvTab('overview')" class="px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition">出入庫總覽</button>
           <button id="invTabBtnLookup" onclick="switchInvTab('lookup')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">庫存異動查詢</button>
           <button id="invTabBtnLow" onclick="switchInvTab('low')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">低庫存清單</button>
           <button id="invTabBtnRd" onclick="switchInvTab('rd')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">回廠日期</button>
@@ -343,7 +344,7 @@
       </div>
 
       <!-- 子頁 1：出入庫 -->
-      <div id="invBoxScan" class="space-y-4">
+      <div id="invBoxScan" class="hidden space-y-4" style="display:none !important">
 
         <!-- 掃描器卡片（QR 掃描先隱藏，手動輸入料號仍可使用） -->
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
@@ -477,7 +478,7 @@
       </div>
 
       <!-- 子頁：出入庫總覽（管理員、倉庫人員；含今日異動，可刪除一筆） -->
-      <div id="invBoxOverview" class="hidden space-y-4">
+      <div id="invBoxOverview" class="space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
           <div class="flex flex-wrap gap-2 text-xs font-semibold">
             <button type="button" onclick="setMoPreset('today')" class="mo-preset px-3 py-1.5 rounded-md bg-gray-800 text-gray-300 hover:text-gray-100 border border-gray-700 transition">今天</button>
@@ -752,7 +753,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v68</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v69</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -800,6 +801,8 @@
                   &times;
                 </button>
               </div>
+              <button id="btnLoadExist" type="button" onclick="triggerExistSearch()"
+                      class="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-gray-100 text-sm font-semibold px-3 py-2 rounded-lg transition whitespace-nowrap flex-shrink-0">載入</button>
               <!-- 修改 / 新增 / 儲存 / 取消 按鈕群 (取代原本的查詢按鈕) -->
               <div id="existActionArea" class="flex items-center gap-1.5">
                 <button id="btnEditExist" type="button" onclick="handleEditClick()"
@@ -824,6 +827,7 @@
                 </button>
               </div>
             </div>
+            <p id="existTHint" class="text-xs text-gray-400 break-words" aria-live="polite">T 開頭料號：讀取中…</p>
             <!-- 多筆相符時的候選清單 -->
             <div id="existSuggestions" class="hidden flex flex-wrap gap-1.5 pt-1"></div>
           </div>
@@ -1722,11 +1726,13 @@
     let lastResultList = [];
     let lastResultTotal = null; // 進階查詢的符合總筆數（其他查詢為 null）
     let resultSort = (() => { try { const o = JSON.parse(localStorage.getItem('ui_state') || '{}').resultSort; return o && typeof o.col === 'string' && (o.dir === 1 || o.dir === -1) ? o : { col: null, dir: 1 }; } catch (e) { return { col: null, dir: 1 }; } })(); // 記住清單排序
+    // 每次打開頁面預設清單；切換只在這次開啟期間有效
+    let currentResultView = 'list';
     function getResultView() {
-      try { return localStorage.getItem('resultView') === 'list' ? 'list' : 'card'; } catch (e) { return 'card'; }
+      return currentResultView;
     }
     function setResultView(v) {
-      try { localStorage.setItem('resultView', v); } catch (e) {}
+      currentResultView = v === 'card' ? 'card' : 'list';
     }
 
     // ---------- 查詢結果點序號 → 出入庫，存完或按返回再回到原本的查詢 ----------
@@ -1806,16 +1812,14 @@
       }
       qjState = queryJumpSnapshot(partNo);
       qjEntering = true;
+      invInitialPending = false;
       try {
         switchView('inventory');
-        switchInvTab('scan');
       } finally {
         qjEntering = false;
       }
       queryJumpRenderBtn();
-      const input = document.getElementById('invManualPartNo');
-      if (input) input.value = partNo;
-      loadInvPart(partNo);
+      invOpenLookup(partNo);
     }
     async function queryJumpReturn(opts) {
       if (!qjState) return;
@@ -1838,7 +1842,7 @@
       const canQuick = authRole === 'A' || authRole === 'B'; // 點料號編輯、點回廠日期新增：只有管理員、倉庫人員
       const cols = [
         { key: 'idx', label: '序號', get: (d, i) => i + 1, th: 'rv-idx', td: 'rv-idx text-center',
-          html: (d, i) => d.part_no ? `<button type="button" data-act="qj" title="到出入庫" aria-label="第 ${i + 1} 筆，到出入庫" class="qj-idx">${i + 1}</button>` : String(i + 1) },
+          html: (d, i) => d.part_no ? `<button type="button" data-act="qj" title="到庫存異動查詢" aria-label="第 ${i + 1} 筆，到庫存異動查詢" class="qj-idx">${i + 1}</button>` : String(i + 1) },
         { key: 'part_no', label: '料號', get: d => d.part_no, th: 'rv-sticky', td: 'rv-sticky font-mono font-semibold',
           html: canQuick ? d => d.part_no ? `<button type="button" data-act="edit" title="點一下進入編輯" class="text-blue-300 hover:text-blue-200 underline decoration-dotted underline-offset-4">${invEsc(d.part_no)}</button>` : '' : null },
         { key: 'name', label: '名稱', get: d => d.name, th: '', td: 'rv-name' },
@@ -1953,7 +1957,7 @@
         card.innerHTML = `
           <div class="border-b border-gray-800 pb-3">
             <h2 class="text-xl font-bold text-gray-100 flex flex-wrap items-center gap-2">
-              <button type="button" data-act="qj" title="到出入庫" aria-label="第 ${index + 1} 筆，到出入庫" class="qj-idx text-xl">${index + 1}</button>
+              <button type="button" data-act="qj" title="到庫存異動查詢" aria-label="第 ${index + 1} 筆，到庫存異動查詢" class="qj-idx text-xl">${index + 1}</button>
               <span>${invEsc(data.name || '未命名配件')}</span>
             </h2>
           </div>
@@ -2004,8 +2008,135 @@
     }
 
     // ==================== 彈窗控制功能 ====================
+    let tKnownMax = null;
+    let tHasRead = false;
+
+    function tRememberPart(part) {
+      if (typeof part !== 'string') return;
+      const m = /^T([0-9]+)$/i.exec(part.trim());
+      if (!m) return;
+      const digits = m[1];
+      const n = digits.replace(/^0+/, '') || '0';
+      if (tKnownMax && (n.length < tKnownMax.n.length ||
+          (n.length === tKnownMax.n.length && n <= tKnownMax.n))) return;
+      tKnownMax = { n: n, digits: digits };
+    }
+
+    function rememberTParts(data) {
+      const stack = [data];
+      while (stack.length) {
+        const v = stack.pop();
+        if (!v || typeof v !== 'object') continue;
+        if (Array.isArray(v)) {
+          for (const x of v) stack.push(x);
+        } else {
+          if (Object.prototype.hasOwnProperty.call(v, 'part_no')) tRememberPart(v.part_no);
+          for (const x of Object.values(v)) {
+            if (x && typeof x === 'object') stack.push(x);
+          }
+        }
+      }
+    }
+
+    let tHintState = 'legacy';
+    let tHintData = null;
+    let tHintSeq = 0;
+    let tHintCancel = null;
+
+    async function loadTHint() {
+      const seq = ++tHintSeq;
+      if (tHintCancel) tHintCancel();
+      tHintState = 'loading';
+      renderTHint();
+      const ctrl = new AbortController();
+      let timer;
+      try {
+        const stopped = new Promise((_, reject) => {
+          tHintCancel = () => { ctrl.abort(); reject(new Error('cancelled')); };
+          const ms = window.__T_TIMEOUT_MS || 15000;
+          timer = setTimeout(() => { ctrl.abort(); reject(new Error('timeout')); }, ms);
+        });
+        const request = (async () => {
+          const res = await fetch(API_URL + '?action=getMaxTPartNo', { signal: ctrl.signal });
+          if (!res.ok) throw new Error('network');
+          return await res.json();
+        })();
+        const result = await Promise.race([request, stopped]);
+        if (seq !== tHintSeq) return;
+        const d = result && result.data;
+        if (result && result.status === 'success' && d && typeof d.max_part_no === 'string' &&
+            typeof d.next_part_no === 'string' && typeof d.total === 'number') {
+          tHintData = d;
+          tHintState = 'ready';
+        } else if (result && (
+            (result.status === 'error' && /未知的操作指令|無效的 action 指令/.test(result.message || '')) ||
+            (result.status === 'success' && Array.isArray(d)))) {
+          tHintState = 'legacy'; // 舊版後端沒有這個查詢
+        } else {
+          throw new Error('invalid response');
+        }
+      } catch (e) {
+        if (seq !== tHintSeq) return;
+        tHintState = 'error';
+      } finally {
+        clearTimeout(timer);
+        if (seq === tHintSeq) tHintCancel = null;
+      }
+      if (seq === tHintSeq) renderTHint();
+    }
+
+    function renderTHint() {
+      if (tHintState !== 'legacy') {
+        const hint = document.getElementById('existTHint');
+        if (!hint) return;
+        if (tHintState === 'loading') {
+          hint.textContent = 'T 開頭料號：讀取中…';
+        } else if (tHintState === 'ready') {
+          hint.textContent = tHintData.total > 0
+            ? 'T 開頭料號目前編到：' + tHintData.max_part_no.trim() + '（下一號 ' + tHintData.next_part_no + '）'
+            : '目前沒有 T 開頭料號（下一號 ' + tHintData.next_part_no + '）';
+        } else {
+          hint.textContent = 'T 開頭料號讀取失敗，';
+          const retry = document.createElement('span');
+          retry.id = 'existTHintRetry';
+          retry.textContent = '重新讀取';
+          retry.className = 'underline cursor-pointer text-blue-400';
+          retry.setAttribute('role', 'button');
+          retry.tabIndex = 0;
+          retry.addEventListener('click', () => loadTHint());
+          retry.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); loadTHint(); }
+          });
+          hint.appendChild(retry);
+        }
+        return;
+      }
+      try {
+        const cache = JSON.parse(localStorage.getItem(SYNC_CACHE_KEY) || '{}');
+        rememberTParts(cache);
+      } catch (e) {}
+      if (typeof lastResultList !== 'undefined') rememberTParts(lastResultList);
+      rememberTParts(existCachedResults);
+      const el = document.getElementById('existTHint');
+      if (!el) return;
+      if (!tKnownMax) {
+        el.textContent = tHasRead ? '已讀取資料中沒有 T 開頭料號，僅依已讀取資料' : 'T 開頭料號：按「載入」後顯示，僅依已讀取資料';
+        return;
+      }
+      const width = Math.max(4, tKnownMax.digits.length);
+      const current = 'T' + tKnownMax.digits.padStart(width, '0');
+      const digits = tKnownMax.n.split('');
+      let i = digits.length - 1;
+      while (i >= 0 && digits[i] === '9') { digits[i] = '0'; i--; }
+      if (i < 0) digits.unshift('1');
+      else digits[i] = String(Number(digits[i]) + 1);
+      const next = 'T' + digits.join('').padStart(width, '0');
+      el.textContent = 'T 開頭料號目前編到：' + current + '（下一號 ' + next + '），僅依已讀取資料';
+    }
+
     function openAddModal() {
       document.getElementById('addModal').classList.remove('hidden');
+      loadTHint();
       setTimeout(() => {
         const input = document.getElementById('existPartNoInput');
         if (input) input.focus();
@@ -2024,8 +2155,21 @@
     }
 
     // ==================== 右側「現有資料」自動代入與修改邏輯 ====================
-    let existSearchDebounceTimer = null;
     let existCachedResults = [];
+    let existLoadSeq = 0;
+    let existLoading = false;
+    function setExistLoading(loading) {
+      existLoading = loading;
+      const btn = document.getElementById('btnLoadExist');
+      if (btn) {
+        btn.disabled = loading;
+        btn.textContent = loading ? '載入中…' : '載入';
+      }
+    }
+    function cancelExistLoad() {
+      existLoadSeq++;
+      setExistLoading(false);
+    }
 
     // 修改與驗證相關狀態
     let isEditMode = false;
@@ -2051,6 +2195,7 @@
 
     // 切換欄位的唯讀與編輯樣式
     function setEditingVisual(editing) {
+      document.getElementById('btnLoadExist').classList.toggle('hidden', editing);
       EDITABLE_FIELD_CONFIGS.forEach(item => {
         const el = document.getElementById(item.id);
         if (!el) return;
@@ -2743,6 +2888,7 @@
 
     // 進入資料編輯或新增模式
     function enterEditMode() {
+      cancelExistLoad();
       isEditMode = true;
 
       if (editActionType === 'add') {
@@ -2979,6 +3125,8 @@
           editActionType = 'update';
           updateEditButtonText();
           updateBadge('success', isAdding ? '新資料已成功建立' : '配件資料已成功儲存修改');
+          tRememberPart(newPartNo);
+          loadTHint();
         } else {
           const isDup = result.code === 'DUPLICATE' || /已存在於資料庫/.test(result.message || '');
           showToast(isDup ? '料號重複' : '失敗', false);
@@ -2998,50 +3146,52 @@
       }
     }
 
-    // 輸入料號時的處理（即時防抖查詢）
+    // 輸入料號時只更新畫面，按「載入」或 Enter 才讀取資料
     function handleExistPartNoInput(val) {
       const clearBtn = document.getElementById('existClearBtn');
+      cancelExistLoad();
+      clearExistingFields();
+      existCachedResults = [];
       if (val.trim()) {
         clearBtn.classList.remove('hidden');
+        updateBadge('waiting', '請按「載入」，或直接按「新增」');
       } else {
         clearBtn.classList.add('hidden');
-        clearExistingFields();
         updateBadge('waiting', '請輸入料號');
-        updateEditButtonText();
-        return;
       }
-
-      clearTimeout(existSearchDebounceTimer);
-      // 輸入滿 2 個字元以上即開始防抖查詢
-      if (val.trim().length >= 2) {
-        updateBadge('typing', '輸入中…');
-        existSearchDebounceTimer = setTimeout(() => {
-          fetchExistingData(val.trim());
-        }, 400);
-      } else {
-        updateEditButtonText();
-      }
+      updateEditButtonText();
     }
 
-    // 手動點選查詢按鈕或按 Enter 鍵
+    // 手動點選載入按鈕或按 Enter 鍵
     function triggerExistSearch() {
-      clearTimeout(existSearchDebounceTimer);
+      if (isEditMode || existLoading) return;
       const val = document.getElementById('existPartNoInput').value.trim();
       if (!val) {
         uiAlert('請先輸入要查詢的料號！');
         return;
       }
       fetchExistingData(val);
+      loadTHint();
     }
 
-    // 向 API 查詢現有資料並自動代入
+    // 向 API 查詢現有資料並代入
     async function fetchExistingData(keyword) {
-      if (!keyword) return;
+      if (!keyword || isEditMode) return;
+      const seq = ++existLoadSeq;
+      setExistLoading(true);
       updateBadge('loading', '查詢中…');
 
       try {
         const url = `${API_URL}?action=searchKeyword&keyword=${encodeURIComponent(keyword)}&type=part_no`;
         const result = await apiFetchJson(url);
+        if (seq !== existLoadSeq) return;
+
+        if (!result || result.status !== 'success') {
+          throw new Error((result && result.message) || '查詢連線失敗');
+        }
+        tHasRead = true;
+        rememberTParts(result.data);
+        renderTHint();
 
         if (result.status === 'success' && result.data && result.data.length > 0) {
           existCachedResults = result.data;
@@ -3066,13 +3216,17 @@
           renderSuggestions(result.data, targetItem.part_no);
         } else {
           clearExistingFields();
+          existCachedResults = [];
           updateBadge('not_found', '查無此料號，點選「新增」可直接建立');
           updateEditButtonText();
           hideSuggestions();
         }
       } catch (err) {
+        if (seq !== existLoadSeq) return;
         console.error(err);
-        updateBadge('error', '查詢連線失敗');
+        updateBadge('error', (err && err.code === 'TIMEOUT') ? '載入逾時，請再按一次「載入」' : '載入失敗，請再按一次「載入」');
+      } finally {
+        if (seq === existLoadSeq) setExistLoading(false);
       }
     }
 
@@ -3136,7 +3290,8 @@
       if (isEditMode) {
         cancelExistingDataEdit();
       }
-      clearTimeout(existSearchDebounceTimer);
+      cancelExistLoad();
+      existCachedResults = [];
       const input = document.getElementById('existPartNoInput');
       if (input) input.value = '';
       const clearBtn = document.getElementById('existClearBtn');
@@ -3168,6 +3323,7 @@
         }`;
         btn.innerText = item.part_no || '未命名';
         btn.onclick = () => {
+          cancelExistLoad();
           populateExistingFields(item);
           document.getElementById('existPartNoInput').value = item.part_no;
           renderSuggestions(dataList, item.part_no);
@@ -3279,17 +3435,24 @@
         stopInvScanner();
       }
       if (view === 'workorder') initWorkOrder();
-      if (view === 'inventory') { invApplyRoleTabs(); if (invTab) switchInvTab(invTab); }
+      if (view === 'inventory') {
+        invApplyRoleTabs();
+        if (invTab) switchInvTab(invTab);
+        else if (invInitialPending) switchInvTab('overview');
+      }
       if (authRole === 'A') secRefresh(false); // 切頁時輕量確認暫停狀態（最多約每分鐘一次）
       document.getElementById('nav-inv').classList.toggle('hidden', authRole !== 'A' && authRole !== 'B'); // 依身分決定是否顯示「出入庫管理」
       document.getElementById('nav-wo').classList.toggle('hidden', authRole !== 'A' && authRole !== 'B');  // 依身分決定是否顯示「工作單」
     }
 
+    let invInitialPending = true;
     function switchInvTab(tab) {
+      invInitialPending = false;
+      if (tab === 'scan') tab = 'overview';
       if (tab === 'today') tab = 'overview'; // 今日異動已併入出入庫總覽
       uiSaveState('invTab', tab);
       if (authRole !== 'A' && authRole !== 'B') tab = 'rd'; // 未登入不能進其他出入庫分頁
-      const map = { scan: ['invBoxScan', 'invTabBtnScan'], overview: ['invBoxOverview', 'invTabBtnOverview'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
+      const map = { overview: ['invBoxOverview', 'invTabBtnOverview'], lookup: ['invBoxLookup', 'invTabBtnLookup'], low: ['invBoxLow', 'invTabBtnLow'], rd: ['invBoxReturns', 'invTabBtnRd'] };
       const defaultBtnClass = "px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition";
       const activeBtnClass = "px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition";
       Object.keys(map).forEach(k => {
@@ -3305,7 +3468,7 @@
 
     // 出入庫分頁：管理員、倉庫人員都看得到（緊急暫停不在這裡）
     function invApplyRoleTabs() {
-      ['invTabBtnScan', 'invTabBtnOverview', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
+      ['invTabBtnOverview', 'invTabBtnLookup', 'invTabBtnLow'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.classList.toggle('hidden', authRole !== 'A' && authRole !== 'B');
       });
@@ -3385,7 +3548,14 @@
       if (outer) { if (outer.aborted) ctrl.abort(); else outer.addEventListener('abort', onOuter, { once: true }); }
       try {
         const res = await fetch(url, Object.assign({}, init || {}, { signal: ctrl.signal }));
-        return await res.json();
+        const data = await res.json();
+        try {
+          if (data && data.status === 'success') {
+            rememberTParts(data);
+            if (!document.getElementById('addModal').classList.contains('hidden')) renderTHint();
+          }
+        } catch (e) {}
+        return data;
       } catch (err) {
         if (timedOut) { const e = new Error('timeout'); e.code = 'TIMEOUT'; throw e; }
         throw err;
@@ -4514,26 +4684,30 @@
       const stock = (m.stock_after === 0 || m.stock_after) ? m.stock_after : '—';
       const doc = m.doc_no ? invEsc(m.doc_no) : '—';
       const delBtn = pending ? '' : `<button type="button" data-mo-del="${i}" class="mo-del shrink-0 bg-red-950/50 hover:bg-red-900/60 text-red-300 hover:text-red-200 border border-red-800/60 font-semibold px-3 py-1.5 rounded-lg text-xs transition">刪除</button>`;
-      return `
-        <div class="bg-gray-900 border ${pending ? 'border-amber-700/60' : 'border-gray-800'} rounded-xl px-4 py-3 space-y-2 shadow-sm">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <p class="text-xs text-gray-500 font-mono">${invEsc(invFmtTime(m.time))}${pending ? ' <span class="text-amber-300 font-semibold">待同步</span>' : ''}</p>
-              <p class="font-mono font-semibold text-gray-100 text-lg leading-tight mt-0.5 break-all">${invEsc(m.part_no || '—')}</p>
-              <p class="text-gray-300 break-words">${invEsc(m.name || '—')}</p>
-            </div>
-            <div class="text-right whitespace-nowrap">
-              <p class="font-semibold text-gray-100">${invEsc(moTypeText(m))}</p>
-              <p class="font-mono font-extrabold text-xl ${deltaCls}">${invEsc(deltaTxt)}</p>
-              <p class="text-xs text-gray-500">結存 ${invEsc(stock)}</p>
-            </div>
-          </div>
-          <p class="text-xs text-gray-500 break-all">單據 ${doc}</p>
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs text-gray-500">${invEsc(invRoleLabel(m.role))}${m.handler ? ' ／ ' + invEsc(m.handler) : ''}${m.note ? ' ／ ' + invEsc(m.note) : ''}</p>
-            ${delBtn}
-          </div>
-        </div>`;
+      const cells = [
+        invEsc(invFmtTime(m.time)) + (pending ? ' <span class="text-amber-300 font-semibold">待同步</span>' : ''),
+        '<span class="font-mono font-semibold text-gray-100">' + invEsc(m.part_no || '—') + '</span>',
+        invEsc(m.name || '—'),
+        invEsc(moTypeText(m)),
+        '<span class="font-mono font-bold ' + deltaCls + '">' + invEsc(deltaTxt) + '</span>',
+        invEsc(stock),
+        '<span class="font-mono text-xs">' + doc + '</span>',
+        invEsc(invRoleLabel(m.role)),
+        invEsc(m.handler || ''),
+        invEsc(m.note || ''),
+        delBtn
+      ];
+      return '<tr class="rv-row ' + (i % 2 ? 'rv-odd' : 'rv-even') + '"' + (pending ? ' data-mo-pending="1"' : '') + '>' +
+        cells.map((c, n) => '<td class="' + (n === 1 ? 'rv-sticky ' : '') + 
+          'px-3 py-2 border border-gray-800 ' + ((n === 2 || n === 9) ? 'rv-name break-words' : 'whitespace-nowrap') + '">' + c + '</td>').join('') +
+        '</tr>';
+    }
+    function moTableHtml(rows) {
+      const headers = ['時間', '料號', '名稱', '類型', '數量', '結存', '單據', '身分', '經手人', '備註', '操作'];
+      return '<div class="overflow-x-auto rounded-lg border border-gray-800"><table class="rv-table w-full text-sm text-gray-200 border-collapse">' +
+        '<thead><tr>' + headers.map((h, n) => '<th class="' + (n === 1 ? 'rv-sticky ' : '') +
+          'px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">' + h + '</th>').join('') + '</tr></thead>' +
+        '<tbody>' + rows.map(moRowHtml).join('') + '</tbody></table></div>';
     }
     function moTabOpen() {
       const box = document.getElementById('invBoxOverview');
@@ -4609,7 +4783,7 @@
       if (stale) notes.push('<p class="text-xs text-amber-300">非即時資料</p>');
       if (truncated) notes.push(`<p class="text-xs text-amber-300">只顯示最新 ${serverList.length} 筆，共 ${invEsc(total)} 筆，請縮小日期或關鍵字</p>`);
       else notes.push(`<p class="text-xs text-gray-500">共 ${rows.length} 筆</p>`);
-      box.innerHTML = notes.join('') + rows.map(moRowHtml).join('');
+      box.innerHTML = notes.join('') + moTableHtml(rows);
       box.querySelectorAll('.mo-del').forEach(btn => btn.addEventListener('click', () => deleteMovementOverview(Number(btn.dataset.moDel), btn)));
     }
     async function deleteMovementOverview(i, btn) {
@@ -4652,6 +4826,7 @@
       const partNo = document.getElementById('invLookupPartNo').value.trim();
       const box = document.getElementById('invLookupResult');
       if (!partNo) { uiAlert('請輸入料號！'); return; }
+      document.getElementById('invBoxScan').appendChild(document.getElementById('invPartReturn'));
       box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>查詢中…</p></div>`;
       try {
         const result = await invApiGet({ action: 'getStock', part_no: partNo, limit: 30 });
@@ -4680,12 +4855,20 @@
                 <p class="font-mono font-extrabold text-gray-100">${invEsc(p.location_in || '無')}</p></div>
             </div>
             ${isLow ? '<div class="bg-amber-950/40 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">目前庫存已低於安全庫存</div>' : ''}
+            <div id="invLookupReturnSlot" style="display:contents"></div>
             <div>
               <h4 class="text-xs font-semibold text-gray-400 mb-2">異動紀錄（最近 ${(d.movements || []).length} 筆）</h4>
               <div class="space-y-1.5 text-sm">${renderInvMovementRows(d.movements || [])}</div>
             </div>
           </div>`;
+        invCurrentPart = d;
+        const rdBox = document.getElementById('invPartReturn');
+        const rdList = Array.isArray(p.return_dates) ? p.return_dates : [];
+        rdBox.innerHTML = rdList.length ? '<span class="text-gray-400 text-sm">回廠日期</span><div class="mt-1">' + invReturnChipsHTML(rdList) + '</div>' : '';
+        rdBox.classList.toggle('hidden', !rdList.length);
+        document.getElementById('invLookupReturnSlot').appendChild(rdBox);
       } catch (err) {
+        document.getElementById('invBoxScan').appendChild(document.getElementById('invPartReturn'));
         console.error(err);
         box.innerHTML = '';
         uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
