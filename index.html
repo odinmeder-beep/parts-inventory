@@ -92,6 +92,12 @@
     #invLookupMovements > .overflow-x-auto { width: 0; min-width: 100%; }
     #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 100%; max-width: none; }
     #invLookupResult > .overflow-x-auto { width: 0; min-width: 100%; }
+    #invLookupStockInfo { width: 0; min-width: 100%; }
+    /* 電腦上的庫存異動查詢：顯示查詢結果時縮小為可用寬度的 60%，左右置中；手機和平板不變 */
+    @media (min-width: 1200px) {
+      #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMovements),
+      #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 60%; max-width: none; margin-left: auto; margin-right: auto; }
+    }
     #woDrawingBox .wo-seq { flex: 0 0 1.5rem; text-align: center; font-size: 0.75rem; color: #9ca3af; font-variant-numeric: tabular-nums; white-space: nowrap; }
     @media (min-width: 600px) {
       #moResult table.rv-table th, #moResult table.rv-table td { padding-left: 0.375rem; padding-right: 0.375rem; }
@@ -526,7 +532,7 @@
           </div>
           <div>
             <label id="invLookupLabel" for="invLookupPartNo" class="block text-xs font-medium text-gray-400 mb-1">料號</label>
-            <input type="text" id="invLookupPartNo" placeholder="可輸入部分料號"
+            <input type="text" id="invLookupPartNo" placeholder=""
                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); invLookup(); }"
                    class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
           </div>
@@ -768,7 +774,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v71</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v72</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -4945,9 +4951,9 @@
     let invLookupMode = 'part_no';
     let invLookupSeq = 0;          // 每次查詢加 1，較舊的查詢回來時若已有新的查詢就不顯示
     const INV_LOOKUP_MODES = {
-      part_no: { label: '料號', placeholder: '可輸入部分料號', empty: '請輸入料號！' },
-      name: { label: '名稱', placeholder: '可輸入部分名稱', empty: '請輸入名稱關鍵字！' },
-      spec: { label: '尺寸', placeholder: '可輸入部分尺寸，例如 30 或 30*10*20', empty: '請輸入尺寸！' }
+      part_no: { label: '料號', placeholder: '', empty: '請輸入料號！' },
+      name: { label: '名稱', placeholder: '', empty: '請輸入名稱關鍵字！' },
+      spec: { label: '尺寸', placeholder: '', empty: '請輸入尺寸！' }
     };
     function setInvLookupMode(mode) {
       if (!INV_LOOKUP_MODES[mode]) mode = 'part_no';
@@ -5096,21 +5102,18 @@
         const isLow = hasSafety && Number(d.stock) <= Number(d.safety);
         box.innerHTML = `
           <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
-            <div class="border-b border-gray-800 pb-3">
-              <span class="text-sm font-semibold px-2 py-0.5 bg-blue-900/60 text-blue-300 border border-blue-700/50 rounded-md">${invEsc(p.category || '未分類')}</span>
-              <h2 class="text-xl font-bold text-gray-100 mt-1">${invEsc(p.name || '未命名配件')}</h2>
-              <p class="font-mono font-semibold text-gray-100">${invEsc(p.part_no)}</p>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <div class="bg-gray-950 p-2.5 rounded border border-gray-800"><span class="text-gray-400 text-sm">目前庫存</span>
-                <p class="font-mono font-extrabold text-2xl ${isLow ? 'text-amber-400' : 'text-green-400'}">${invEsc(d.stock)}</p></div>
-              <div class="bg-gray-950 p-2.5 rounded border border-gray-800"><span class="text-gray-400 text-sm">安全庫存</span>
-                <p class="font-mono font-semibold text-2xl text-gray-300">${hasSafety ? invEsc(d.safety) : '未設定'}</p></div>
-              <div class="bg-gray-950 p-2.5 rounded border border-gray-800"><span class="text-gray-400 text-sm">規格</span>
-                <p class="font-semibold text-gray-100">${invEsc(partSpecDetail(p) || partSpec(p) || '-')}</p></div>
-              <div class="bg-gray-950 p-2.5 rounded border border-gray-800"><span class="text-gray-400 text-sm">當前儲位</span>
-                <p class="font-mono font-extrabold text-gray-100">${invEsc(p.location_in || '無')}</p></div>
-            </div>
+            <div id="invLookupStockInfo" class="overflow-x-auto rounded-lg border border-gray-800"><table class="rv-table w-full text-sm text-gray-200 border-collapse">
+              <thead><tr><th class="rv-sticky px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">料號</th><th class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">名稱</th><th class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">分類</th><th class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">規格</th><th class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">目前庫存</th><th class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">安全庫存</th><th class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">當前儲位</th></tr></thead>
+              <tbody><tr class="rv-row rv-even">
+                <td class="rv-sticky font-mono font-semibold whitespace-nowrap px-3 py-2 border border-gray-800">${invEsc(p.part_no)}</td>
+                <td class="rv-name px-3 py-2 border border-gray-800">${invEsc(p.name || '未命名配件')}</td>
+                <td class="whitespace-nowrap px-3 py-2 border border-gray-800">${invEsc(p.category || '未分類')}</td>
+                <td class="whitespace-nowrap px-3 py-2 border border-gray-800">${invEsc(partSpecDetail(p) || partSpec(p) || '-')}</td>
+                <td class="font-mono font-extrabold whitespace-nowrap ${isLow ? 'text-amber-400' : 'text-green-400'} px-3 py-2 border border-gray-800">${invEsc(d.stock)}</td>
+                <td class="font-mono font-semibold whitespace-nowrap text-gray-300 px-3 py-2 border border-gray-800">${hasSafety ? invEsc(d.safety) : '未設定'}</td>
+                <td class="font-mono font-extrabold whitespace-nowrap px-3 py-2 border border-gray-800">${invEsc(p.location_in || '無')}</td>
+              </tr></tbody>
+            </table></div>
             ${isLow ? '<div class="bg-amber-950/40 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">目前庫存已低於安全庫存</div>' : ''}
             <div id="invLookupReturnSlot" style="display:contents"></div>
             <div>
