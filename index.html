@@ -86,6 +86,14 @@
     /* 清單模式的結果表格：表格再寬也不把上面的查詢區撐寬（平板直放、手機時「清除」才不會被推到畫面外），表格在自己的框裡左右滑 */
     #resultContainer > .overflow-x-auto { width: 0; min-width: 100%; }
     #moResult > .overflow-x-auto { width: 0; min-width: 100%; }
+    /* main 是直向 flex，#viewInventory 的 mx-auto 會讓寬度依內容縮小；總覽改用整排可用寬度 */
+    #viewInventory:has(> #invBoxOverview:not(.hidden)),
+    #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMovements) { width: 100%; max-width: none; }
+    #invLookupMovements > .overflow-x-auto { width: 0; min-width: 100%; }
+    #woDrawingBox .wo-seq { flex: 0 0 1.5rem; text-align: center; font-size: 0.75rem; color: #9ca3af; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    @media (min-width: 600px) {
+      #moResult table.rv-table th, #moResult table.rv-table td { padding-left: 0.375rem; padding-right: 0.375rem; }
+    }
     #moResult tr[data-mo-pending] > td { border-top-color: #b45309; border-bottom-color: #b45309; }
     /* 序號改成可點（到出入庫），手機和平板都顯示、好按 */
     .qj-idx {
@@ -614,7 +622,7 @@
               <input type="file" id="woPhotoFile" accept="image/*" class="hidden" onchange="woPhotoChosen(this)">
             </div>
             <div class="hidden sm:flex items-center gap-2 text-xs font-medium text-gray-400">
-              <span class="w-[4.5rem]">品牌</span><span class="flex-1">圖號,數量</span><span class="w-9"></span>
+              <span class="wo-seq">序號</span><span class="shrink-0 w-[4.5rem]">品牌</span><span class="flex-1">圖號,數量</span><span class="w-9"></span>
             </div>
             <div id="woRows" class="space-y-2"></div>
             <button type="button" onclick="addWoRow(true)"
@@ -753,7 +761,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v69</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v70</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -827,7 +835,7 @@
                 </button>
               </div>
             </div>
-            <p id="existTHint" class="text-xs text-gray-400 break-words" aria-live="polite">T 開頭料號：讀取中…</p>
+            <p id="existTHint" class="text-xs text-gray-400 break-words" aria-live="polite">臨時編號：讀取中…</p>
             <!-- 多筆相符時的候選清單 -->
             <div id="existSuggestions" class="hidden flex flex-wrap gap-1.5 pt-1"></div>
           </div>
@@ -1838,6 +1846,23 @@
     }
 
     // 清單模式：像 Excel 的表格（料號固定在左邊，可排序；詳細規格、備註直接顯示）
+    function buildResultViewToggle(view, onChange) {
+      const toggle = document.createElement('div');
+      toggle.className = "flex shrink-0 bg-gray-900 border border-gray-800 rounded-lg p-1 gap-1";
+      [['card', '卡片', RV_ICON_CARD], ['list', '清單', RV_ICON_LIST]].forEach(([key, label, icon]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.dataset.view = key;
+        btn.className = 'px-2.5 py-1.5 rounded-md transition ' + (view === key ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200');
+        btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" class="w-5 h-5">${icon}</svg>`;
+        btn.onclick = () => onChange(key);
+        toggle.appendChild(btn);
+      });
+      return toggle;
+    }
+
     function buildResultTable(dataList) {
       const canQuick = authRole === 'A' || authRole === 'B'; // 點料號編輯、點回廠日期新增：只有管理員、倉庫人員
       const cols = [
@@ -1925,19 +1950,7 @@
         ? `共 ${lastResultTotal} 筆` + (lastResultTotal > dataList.length ? `，只顯示前 ${dataList.length} 筆` : '')
         : `找到 ${dataList.length} 筆符合條件的配件資料：`;
       countHeader.appendChild(countText);
-      const toggle = document.createElement('div');
-      toggle.className = "flex shrink-0 bg-gray-900 border border-gray-800 rounded-lg p-1 gap-1";
-      [['card', '卡片', RV_ICON_CARD], ['list', '清單', RV_ICON_LIST]].forEach(([key, label, icon]) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.title = label;
-        btn.setAttribute('aria-label', label);
-        btn.dataset.view = key;
-        btn.className = 'px-2.5 py-1.5 rounded-md transition ' + (view === key ? 'bg-blue-600 text-white' : 'text-gray-400 hover:text-gray-200');
-        btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" class="w-5 h-5">${icon}</svg>`;
-        btn.onclick = () => { setResultView(key); renderResultList(lastResultList); };
-        toggle.appendChild(btn);
-      });
+      const toggle = buildResultViewToggle(view, key => { setResultView(key); renderResultList(lastResultList); });
       countHeader.appendChild(toggle);
       container.appendChild(countHeader);
 
@@ -2090,13 +2103,13 @@
         const hint = document.getElementById('existTHint');
         if (!hint) return;
         if (tHintState === 'loading') {
-          hint.textContent = 'T 開頭料號：讀取中…';
+          hint.textContent = '臨時編號：讀取中…';
         } else if (tHintState === 'ready') {
           hint.textContent = tHintData.total > 0
-            ? 'T 開頭料號目前編到：' + tHintData.max_part_no.trim() + '（下一號 ' + tHintData.next_part_no + '）'
-            : '目前沒有 T 開頭料號（下一號 ' + tHintData.next_part_no + '）';
+            ? '臨時編號：' + tHintData.max_part_no.trim() + '（目前編號）'
+            : '臨時編號：尚無 T 開頭料號';
         } else {
-          hint.textContent = 'T 開頭料號讀取失敗，';
+          hint.textContent = '臨時編號讀取失敗，';
           const retry = document.createElement('span');
           retry.id = 'existTHintRetry';
           retry.textContent = '重新讀取';
@@ -2120,18 +2133,12 @@
       const el = document.getElementById('existTHint');
       if (!el) return;
       if (!tKnownMax) {
-        el.textContent = tHasRead ? '已讀取資料中沒有 T 開頭料號，僅依已讀取資料' : 'T 開頭料號：按「載入」後顯示，僅依已讀取資料';
+        el.textContent = tHasRead ? '臨時編號：尚無 T 開頭料號（僅依已讀取資料）' : '臨時編號：按「載入」後顯示（僅依已讀取資料）';
         return;
       }
       const width = Math.max(4, tKnownMax.digits.length);
       const current = 'T' + tKnownMax.digits.padStart(width, '0');
-      const digits = tKnownMax.n.split('');
-      let i = digits.length - 1;
-      while (i >= 0 && digits[i] === '9') { digits[i] = '0'; i--; }
-      if (i < 0) digits.unshift('1');
-      else digits[i] = String(Number(digits[i]) + 1);
-      const next = 'T' + digits.join('').padStart(width, '0');
-      el.textContent = 'T 開頭料號目前編到：' + current + '（下一號 ' + next + '），僅依已讀取資料';
+      el.textContent = '臨時編號：' + current + '（目前編號，僅依已讀取資料）';
     }
 
     function openAddModal() {
@@ -4702,11 +4709,73 @@
           'px-3 py-2 border border-gray-800 ' + ((n === 2 || n === 9) ? 'rv-name break-words' : 'whitespace-nowrap') + '">' + c + '</td>').join('') +
         '</tr>';
     }
+    // ---------- 出入庫表格：只排序目前已讀到的紀錄，搬移原有列以保留刪除等動作 ----------
+    function moSortHeader(h, n, sortable, sticky) {
+      const base = (n === 1 && sticky ? 'rv-sticky ' : '');
+      if (!sortable) return '<th class="' + base + 'px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">' + h + '</th>';
+      return '<th data-mv-sort="' + n + '" aria-sort="none" title="點一下排序" class="' + base +
+        'px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700 cursor-pointer select-none">' +
+        h + '<span class="text-blue-400 ui-sort"></span></th>';
+    }
+    function moBindSort(table, rows, fields, state) {
+      if (!table) return;
+      const tb = table.tBodies[0];
+      const original = [...tb.rows];
+      const ths = [...table.tHead.rows[0].cells];
+      const empty = v => v === null || v === undefined || ['', '—'].includes(String(v).trim());
+      function value(m, field) {
+        const v = field.get ? field.get(m) : m[field.key];
+        if (empty(v)) return null;
+        if (field.type === 'time') {
+          const t = new Date(v).getTime();
+          return isNaN(t) ? null : t;
+        }
+        if (field.type === 'number') {
+          const n = Number(v);
+          return isFinite(n) ? n : null;
+        }
+        return String(v).trim();
+      }
+      function apply() {
+        ths.forEach((th, i) => {
+          if (!th.hasAttribute('data-mv-sort')) return;
+          const active = i === state.col;
+          th.setAttribute('aria-sort', active ? (state.dir > 0 ? 'ascending' : 'descending') : 'none');
+          th.querySelector('.ui-sort').textContent = active ? (state.dir > 0 ? ' ▲' : ' ▼') : '';
+        });
+        if (state.col < 0) return;
+        const field = fields[state.col];
+        const sorted = original.map((tr, i) => ({ tr, i, v: value(rows[i], field) }));
+        sorted.sort((a, b) => {
+          if (a.v === null || b.v === null) {
+            if (a.v === b.v) return a.i - b.i;
+            return a.v === null ? 1 : -1;
+          }
+          const cmp = (field.type === 'time' || field.type === 'number') ? a.v - b.v :
+            a.v.localeCompare(b.v, 'zh-Hant', { numeric: true });
+          return cmp ? cmp * state.dir : a.i - b.i;
+        });
+        sorted.forEach(({ tr }, n) => {
+          tr.classList.toggle('rv-odd', n % 2 === 1);
+          tr.classList.toggle('rv-even', n % 2 === 0);
+          tb.appendChild(tr);
+        });
+      }
+      ths.forEach((th, i) => {
+        if (!th.hasAttribute('data-mv-sort')) return;
+        th.addEventListener('click', () => {
+          if (state.col === i) state.dir = -state.dir;
+          else { state.col = i; state.dir = 1; }
+          apply();
+        });
+      });
+      apply();
+    }
+
     function moTableHtml(rows) {
       const headers = ['時間', '料號', '名稱', '類型', '數量', '結存', '單據', '身分', '經手人', '備註', '操作'];
       return '<div class="overflow-x-auto rounded-lg border border-gray-800"><table class="rv-table w-full text-sm text-gray-200 border-collapse">' +
-        '<thead><tr>' + headers.map((h, n) => '<th class="' + (n === 1 ? 'rv-sticky ' : '') +
-          'px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">' + h + '</th>').join('') + '</tr></thead>' +
+        '<thead><tr>' + headers.map((h, n) => moSortHeader(h, n, n < 10, true)).join('') + '</tr></thead>' +
         '<tbody>' + rows.map(moRowHtml).join('') + '</tbody></table></div>';
     }
     function moTabOpen() {
@@ -4785,6 +4854,11 @@
       else notes.push(`<p class="text-xs text-gray-500">共 ${rows.length} 筆</p>`);
       box.innerHTML = notes.join('') + moTableHtml(rows);
       box.querySelectorAll('.mo-del').forEach(btn => btn.addEventListener('click', () => deleteMovementOverview(Number(btn.dataset.moDel), btn)));
+      moBindSort(box.querySelector('table'), rows, [
+        { key: 'time', type: 'time' }, { key: 'part_no' }, { key: 'name' }, { get: moTypeText },
+        { key: 'delta', type: 'number' }, { key: 'stock_after', type: 'number' }, { key: 'doc_no' },
+        { get: m => invRoleLabel(m.role) }, { key: 'handler' }, { key: 'note' }
+      ], { col: -1, dir: 1 });
     }
     async function deleteMovementOverview(i, btn) {
       const m = moRows[i];
@@ -4822,6 +4896,44 @@
     }
 
     // ---------- 庫存異動查詢 ----------
+    // 跟配件資料查詢一樣：每次打開頁面預設清單；切換只用已讀到的資料，不重新查詢
+    let invLookupView = 'list';
+    function renderInvLookupMovements(list, sortState) {
+      if (!sortState) sortState = { col: -1, dir: 1 };
+      const wrap = document.getElementById('invLookupMovements');
+      const toggle = document.getElementById('invLookupViewToggle');
+      toggle.replaceChildren(buildResultViewToggle(invLookupView, key => {
+        invLookupView = key === 'card' ? 'card' : 'list';
+        renderInvLookupMovements(list, sortState);
+      }));
+      wrap.className = 'space-y-1.5 text-sm';
+      if (invLookupView === 'card' || !list.length) {
+        wrap.innerHTML = renderInvMovementRows(list);
+        return;
+      }
+      const headers = ['時間', '類型', '數量', '經手人', '備註'];
+      wrap.innerHTML = '<div class="overflow-x-auto rounded-lg border border-gray-800"><table class="rv-table w-full text-sm text-gray-200 border-collapse">' +
+        '<thead><tr>' + headers.map((h, n) => moSortHeader(h, n, true)).join('') + '</tr></thead>' +
+        '<tbody>' + list.map((m, i) => {
+          const delta = Number(m.delta);
+          const deltaCls = delta > 0 ? 'text-green-400' : delta < 0 ? 'text-red-400' : 'text-gray-400';
+          const cells = [
+            '<span class="text-xs text-gray-500 font-mono">' + invEsc(invFmtTime(m.time)) + '</span>',
+            '<span class="text-gray-100 font-semibold">' + invEsc(m.type) + '</span>',
+            '<span class="font-mono font-bold ' + deltaCls + '">' + (delta > 0 ? '+' : '') + invEsc(m.delta) + '</span>',
+            invEsc(m.handler || ''),
+            invEsc(m.note || '')
+          ];
+          return '<tr class="rv-row ' + (i % 2 ? 'rv-odd' : 'rv-even') + '">' +
+            cells.map((c, n) => '<td class="px-3 py-2 border border-gray-800 ' +
+              (n === 4 ? 'rv-notes break-words' : 'whitespace-nowrap') + '">' + c + '</td>').join('') +
+            '</tr>';
+        }).join('') + '</tbody></table></div>';
+      moBindSort(wrap.querySelector('table'), list, [
+        { key: 'time', type: 'time' }, { key: 'type' }, { key: 'delta', type: 'number' },
+        { key: 'handler' }, { key: 'note' }
+      ], sortState);
+    }
     async function invLookup() {
       const partNo = document.getElementById('invLookupPartNo').value.trim();
       const box = document.getElementById('invLookupResult');
@@ -4857,10 +4969,14 @@
             ${isLow ? '<div class="bg-amber-950/40 border border-amber-800/50 rounded-lg p-3 text-sm text-amber-300">目前庫存已低於安全庫存</div>' : ''}
             <div id="invLookupReturnSlot" style="display:contents"></div>
             <div>
-              <h4 class="text-xs font-semibold text-gray-400 mb-2">異動紀錄（最近 ${(d.movements || []).length} 筆）</h4>
-              <div class="space-y-1.5 text-sm">${renderInvMovementRows(d.movements || [])}</div>
+              <div class="flex items-center justify-between gap-3 mb-2">
+                <h4 class="text-xs font-semibold text-gray-400">異動紀錄（最近 ${(d.movements || []).length} 筆）</h4>
+                <div id="invLookupViewToggle"></div>
+              </div>
+              <div id="invLookupMovements"></div>
             </div>
           </div>`;
+        renderInvLookupMovements(d.movements || []);
         invCurrentPart = d;
         const rdBox = document.getElementById('invPartReturn');
         const rdList = Array.isArray(p.return_dates) ? p.return_dates : [];
@@ -5298,7 +5414,8 @@
       row.className = 'wo-row flex flex-wrap items-center gap-2';
       const errId = 'woErr' + (++addWoRow.n);
       row.innerHTML = `
-        <select aria-label="品牌" class="wo-co w-[4.5rem] bg-gray-950 border border-gray-700 text-gray-100 rounded-lg px-1.5 py-2 text-sm focus:outline-none focus:border-blue-500">${woCompanyOptions(woTopCompany())}</select>
+        <span class="wo-seq"></span>
+        <select aria-label="品牌" class="wo-co shrink-0 w-[4.5rem] bg-gray-950 border border-gray-700 text-gray-100 rounded-lg px-1.5 py-2 text-sm focus:outline-none focus:border-blue-500">${woCompanyOptions(woTopCompany())}</select>
         <input type="text" aria-label="圖號,數量" aria-describedby="${errId}" class="wo-line flex-1 min-w-[8rem] bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-blue-500" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="next">
         <button type="button" class="wo-del w-9 h-9 flex items-center justify-center rounded-lg text-gray-500 hover:text-red-400 hover:bg-gray-800 transition" title="刪除這一列" aria-label="刪除這一列">✕</button>
         <p id="${errId}" class="wo-err hidden w-full text-xs text-red-400" role="alert"></p>`;
@@ -5330,13 +5447,23 @@
         if (next) next.querySelector('.wo-line').focus(); else addWoRow(true);
       });
       row.querySelector('.wo-del').onclick = () => {
-        if (wrap.children.length > 1) { row.remove(); return; }
+        if (wrap.children.length > 1) { row.remove(); woRenumberRows(); return; }
         inp.value = ''; woCheckRow(row); sel.value = woTopCompany(); sel.dataset.custom = '';
       };
       wrap.appendChild(row);
+      woRenumberRows();
       if (focus) inp.focus();
     }
     addWoRow.n = 0;
+    function woRenumberRows() {
+      document.querySelectorAll('#woRows > .wo-row').forEach((row, i) => {
+        const seq = row.querySelector('.wo-seq');
+        const text = String(i + 1);
+        if (seq && seq.textContent !== text) seq.textContent = text;
+      });
+    }
+    // 新增、刪除、清除、還原草稿或調整順序後，序號跟著重新排列
+    new MutationObserver(woRenumberRows).observe(document.getElementById('woRows'), { childList: true });
 
     // 按「產生工作單」時，有逗號但逗號後面沒填數量的列（「圖號,」）要擋下來；只有圖號、沒有逗號的列照舊算 1
     function woMissingQtyRows() {
