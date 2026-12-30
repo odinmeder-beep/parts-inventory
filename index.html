@@ -90,6 +90,8 @@
     #viewInventory:has(> #invBoxOverview:not(.hidden)),
     #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMovements) { width: 100%; max-width: none; }
     #invLookupMovements > .overflow-x-auto { width: 0; min-width: 100%; }
+    #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 100%; max-width: none; }
+    #invLookupResult > .overflow-x-auto { width: 0; min-width: 100%; }
     #woDrawingBox .wo-seq { flex: 0 0 1.5rem; text-align: center; font-size: 0.75rem; color: #9ca3af; font-variant-numeric: tabular-nums; white-space: nowrap; }
     @media (min-width: 600px) {
       #moResult table.rv-table th, #moResult table.rv-table td { padding-left: 0.375rem; padding-right: 0.375rem; }
@@ -517,9 +519,14 @@
 
       <div id="invBoxLookup" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl">
+          <div class="flex bg-gray-950 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1" role="group" aria-label="查詢方式">
+            <button type="button" id="invLookupModePartNo" data-mode="part_no" onclick="setInvLookupMode('part_no')" aria-pressed="true" class="flex-1 px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition">料號</button>
+            <button type="button" id="invLookupModeName" data-mode="name" onclick="setInvLookupMode('name')" aria-pressed="false" class="flex-1 px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">名稱</button>
+            <button type="button" id="invLookupModeSpec" data-mode="spec" onclick="setInvLookupMode('spec')" aria-pressed="false" class="flex-1 px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">尺寸</button>
+          </div>
           <div>
-            <label class="block text-xs font-medium text-gray-400 mb-1">料號</label>
-            <input type="text" id="invLookupPartNo" placeholder="完整料號"
+            <label id="invLookupLabel" for="invLookupPartNo" class="block text-xs font-medium text-gray-400 mb-1">料號</label>
+            <input type="text" id="invLookupPartNo" placeholder="可輸入部分料號"
                    onkeydown="if(event.key === 'Enter'){ event.preventDefault(); invLookup(); }"
                    class="w-full bg-gray-950 border border-gray-700 text-gray-100 placeholder-gray-500 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
           </div>
@@ -761,7 +768,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v70</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v71</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -4934,19 +4941,157 @@
         { key: 'handler' }, { key: 'note' }
       ], sortState);
     }
+    // v71：庫存異動查詢可選 料號／名稱／尺寸，輸入部分文字也能查（和配件資料查詢用同一套後端查詢）
+    let invLookupMode = 'part_no';
+    let invLookupSeq = 0;          // 每次查詢加 1，較舊的查詢回來時若已有新的查詢就不顯示
+    const INV_LOOKUP_MODES = {
+      part_no: { label: '料號', placeholder: '可輸入部分料號', empty: '請輸入料號！' },
+      name: { label: '名稱', placeholder: '可輸入部分名稱', empty: '請輸入名稱關鍵字！' },
+      spec: { label: '尺寸', placeholder: '可輸入部分尺寸，例如 30 或 30*10*20', empty: '請輸入尺寸！' }
+    };
+    function setInvLookupMode(mode) {
+      if (!INV_LOOKUP_MODES[mode]) mode = 'part_no';
+      invLookupMode = mode;
+      Object.keys(INV_LOOKUP_MODES).forEach(k => {
+        const b = document.querySelector('#invBoxLookup button[data-mode="' + k + '"]');
+        const on = k === mode;
+        b.className = 'flex-1 px-3 py-1.5 rounded-md transition ' + (on ? 'bg-blue-600 text-gray-100' : 'text-gray-400 hover:text-gray-100');
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      document.getElementById('invLookupLabel').textContent = INV_LOOKUP_MODES[mode].label;
+      document.getElementById('invLookupPartNo').placeholder = INV_LOOKUP_MODES[mode].placeholder;
+    }
+    function invLookupNotFound(box, msg) {
+      box.innerHTML = '<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">' + invEsc(msg) + '</div>';
+    }
+    function invLookupLoading(box) {
+      document.getElementById('invBoxScan').appendChild(document.getElementById('invPartReturn'));
+      box.innerHTML = '<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>查詢中…</p></div>';
+    }
+    // 尺寸：輸入「長*內*外」時依序對應三欄；只輸入一個數字時，長度、內徑、外徑任一包含就算符合
+    async function invLookupSearchSpec(keyword) {
+      const star = keyword.search(/[*＊×]/);
+      const parts = keyword.split(/[*＊×]/).map(x => x.trim());
+      if (star !== -1 && parts.length <= 3) {
+        const r = await invApiGet({ action: 'searchSpec', length: parts[0] || '', inner: parts[1] || '', outer: parts[2] || '' });
+        if (r.status !== 'success') return r;
+        const list = r.data || [];
+        return { status: 'success', data: list, capped: list.length >= 50 };
+      }
+      const seen = new Set(), merged = [];
+      let capped = false;
+      for (const field of ['length', 'inner', 'outer']) {
+        const q = { action: 'searchSpec', length: '', inner: '', outer: '' };
+        q[field] = keyword;
+        const r = await invApiGet(q);
+        if (r.status !== 'success') return r;
+        const list = r.data || [];
+        if (list.length >= 50) capped = true;
+        list.forEach(it => {
+          const k = String(it.part_no || '').trim().toUpperCase();
+          if (!seen.has(k)) { seen.add(k); merged.push(it); }
+        });
+      }
+      if (merged.length > 50) capped = true;
+      return { status: 'success', data: merged.slice(0, 50), capped };
+    }
+    function renderInvLookupMatches(box, list, capped) {
+      const stockText = d => (d.stock === 0 || d.stock) ? String(d.stock) : '—';
+      const headers = ['料號', '名稱', '規格', '庫存'];
+      box.innerHTML = '<div class="text-sm text-gray-400 mb-2">找到 ' + list.length + ' 筆符合的配件，點一下查看庫存與異動' +
+        (capped ? '（只顯示前 50 筆，請輸入更多條件縮小範圍）' : '') + '：</div>' +
+        '<div id="invLookupMatches" class="overflow-x-auto rounded-lg border border-gray-800"><table class="rv-table w-full text-sm text-gray-200 border-collapse">' +
+        '<thead><tr>' + headers.map(h => '<th class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700">' + h + '</th>').join('') + '</tr></thead>' +
+        '<tbody>' + list.map((d, i) => '<tr class="rv-row cursor-pointer ' + (i % 2 ? 'rv-odd' : 'rv-even') + '" data-part="' + invEsc(d.part_no) + '" tabindex="0" role="button">' +
+          '<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono font-semibold text-blue-300 underline decoration-dotted underline-offset-4">' + invEsc(d.part_no) + '</td>' +
+          '<td class="px-3 py-2 border border-gray-800">' + invEsc(d.name || '') + '</td>' +
+          '<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">' + invEsc(partSpecDetail(d) || '-') + '</td>' +
+          '<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono font-bold">' + invEsc(stockText(d)) + '</td>' +
+          '</tr>').join('') + '</tbody></table></div>';
+      box.querySelectorAll('tr[data-part]').forEach(tr => {
+        const go = () => invLookupShowPart(tr.dataset.part);
+        tr.addEventListener('click', go);
+        tr.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+      });
+    }
+    function invLookupError(box, err, seq) {
+      if (seq !== invLookupSeq) return;
+      document.getElementById('invBoxScan').appendChild(document.getElementById('invPartReturn'));
+      console.error(err);
+      box.innerHTML = '';
+      uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
+    }
+    // 點清單中的某一筆：顯示該料號的庫存與異動（和直接輸入完整料號一樣）
+    async function invLookupShowPart(partNo) {
+      const seq = ++invLookupSeq;
+      const box = document.getElementById('invLookupResult');
+      invLookupLoading(box);
+      try {
+        const result = await invApiGet({ action: 'getStock', part_no: partNo, limit: 30 });
+        if (seq !== invLookupSeq) return;
+        if (result.status !== 'success' || !result.data || !result.data.part) {
+          invLookupNotFound(box, result.message || '查無此料號');
+          return;
+        }
+        renderInvLookupDetail(result.data);
+      } catch (err) {
+        invLookupError(box, err, seq);
+      }
+    }
     async function invLookup() {
       const partNo = document.getElementById('invLookupPartNo').value.trim();
       const box = document.getElementById('invLookupResult');
-      if (!partNo) { uiAlert('請輸入料號！'); return; }
-      document.getElementById('invBoxScan').appendChild(document.getElementById('invPartReturn'));
-      box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>查詢中…</p></div>`;
+      const mode = invLookupMode;
+      if (!partNo) { uiAlert(INV_LOOKUP_MODES[mode].empty); return; }
+      const seq = ++invLookupSeq;
+      invLookupLoading(box);
       try {
-        const result = await invApiGet({ action: 'getStock', part_no: partNo, limit: 30 });
-        if (result.status !== 'success' || !result.data || !result.data.part) {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">${invEsc(result.message || '查無此料號')}</div>`;
+        let result = null;
+        if (mode === 'part_no') {
+          // 完整料號：和以前一樣直接顯示
+          result = await invApiGet({ action: 'getStock', part_no: partNo, limit: 30 });
+          if (seq !== invLookupSeq) return;
+          if (result.status === 'success' && result.data && result.data.part) {
+            renderInvLookupDetail(result.data);
+            return;
+          }
+          if (result.status !== 'error' || (result.message && result.message !== '主檔查無此料號')) {
+            invLookupNotFound(box, result.message || '查無此料號');
+            return;
+          }
+        }
+        // 不是完整料號，或選了名稱／尺寸：模糊查詢
+        const found = mode === 'spec' ? await invLookupSearchSpec(partNo)
+          : await invApiGet({ action: 'searchKeyword', keyword: partNo, type: mode });
+        if (seq !== invLookupSeq) return;
+        if (found.status !== 'success') {
+          invLookupNotFound(box, found.message || '查詢失敗');
           return;
         }
-        const d = result.data, p = d.part;
+        const list = found.data || [];
+        if (list.length === 0) {
+          invLookupNotFound(box, '查無資料');
+          return;
+        }
+        const capped = !!found.capped || list.length >= 50;
+        if (list.length > 1 || capped) {
+          renderInvLookupMatches(box, list, capped);
+          return;
+        }
+        result = await invApiGet({ action: 'getStock', part_no: list[0].part_no, limit: 30 });
+        if (seq !== invLookupSeq) return;
+        if (result.status !== 'success' || !result.data || !result.data.part) {
+          invLookupNotFound(box, result.message || '查無此料號');
+          return;
+        }
+        renderInvLookupDetail(result.data);
+      } catch (err) {
+        invLookupError(box, err, seq);
+      }
+    }
+    function renderInvLookupDetail(d) {
+      const box = document.getElementById('invLookupResult');
+        const p = d.part;
         const hasSafety = d.safety !== null && d.safety !== undefined && d.safety !== '';
         const isLow = hasSafety && Number(d.stock) <= Number(d.safety);
         box.innerHTML = `
@@ -4983,12 +5128,6 @@
         rdBox.innerHTML = rdList.length ? '<span class="text-gray-400 text-sm">回廠日期</span><div class="mt-1">' + invReturnChipsHTML(rdList) + '</div>' : '';
         rdBox.classList.toggle('hidden', !rdList.length);
         document.getElementById('invLookupReturnSlot').appendChild(rdBox);
-      } catch (err) {
-        document.getElementById('invBoxScan').appendChild(document.getElementById('invPartReturn'));
-        console.error(err);
-        box.innerHTML = '';
-        uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
-      }
     }
 
     // ---------- 低庫存清單 ----------
@@ -5030,6 +5169,7 @@
     }
 
     function invOpenLookup(partNo) {
+      setInvLookupMode('part_no'); // 從序號或低庫存清單點進來的是完整料號
       document.getElementById('invLookupPartNo').value = partNo;
       switchInvTab('lookup');
       invLookup();
