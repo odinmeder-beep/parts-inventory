@@ -811,7 +811,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v75</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v76</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -5302,6 +5302,15 @@
     function safetyReorderText(it) {
       return (it.reorder === null || it.reorder === undefined || it.reorder === '') ? '-' : String(it.reorder);
     }
+    function safetyMonthlyUse(it) {
+      if (!it || it.daily_use === null || it.daily_use === undefined || it.daily_use === '') return null;
+      const n = Number(it.daily_use);
+      return isFinite(n) ? Math.round(n * 30) : null;
+    }
+    function safetyMonthlyUseText(it) {
+      const v = safetyMonthlyUse(it);
+      return v === null ? '-' : String(v);
+    }
     function safetyFindItem(partNo) {
       const key = String(partNo || '').trim().toUpperCase();
       const fromOv = (safetyOverviewList || []).find(x => x && String(x.part_no || '').trim().toUpperCase() === key);
@@ -5438,6 +5447,7 @@
       if (col === 'cycle') return (it.cycle === null || it.cycle === undefined || it.cycle === '') ? null : Number(it.cycle);
       if (col === 'mode') return String(it.mode || '手動');
       if (col === 'daily_use') return Number(it.daily_use) || 0;
+      if (col === 'monthly_use') return safetyMonthlyUse(it);
       if (col === 'safety') return (it.safety === null || it.safety === undefined || it.safety === '') ? null : Number(it.safety);
       if (col === 'reorder') return (it.reorder === null || it.reorder === undefined || it.reorder === '') ? null : Number(it.reorder);
       if (col === 'status') return safetyStatusRank(it.status);
@@ -5474,6 +5484,7 @@
         { key: 'cycle', label: '生產週期' },
         { key: 'mode', label: '模式' },
         { key: 'daily_use', label: '日用量' },
+        { key: 'monthly_use', label: '月用量' },
         { key: 'safety', label: '安全庫存' },
         { key: 'reorder', label: '申購庫存點' },
         { key: 'status', label: '狀態' }
@@ -5493,6 +5504,7 @@
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(safetyCycleText(it.cycle))}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(it.mode === '自動' ? '自動' : '手動')}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono text-right">${invEsc(it.daily_use)}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono text-right">${invEsc(safetyMonthlyUseText(it))}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(safetyStockText(it))}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono text-right">${invEsc(safetyReorderText(it))}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap ${safetyStatusClass(it.status)}">${invEsc(safetyStatusText(it.status))}</td>` +
