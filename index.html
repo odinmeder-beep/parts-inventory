@@ -811,7 +811,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v74</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v75</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -5433,6 +5433,7 @@
     function safetyOvSortValue(it, col) {
       if (col === 'part_no') return String(it.part_no || '');
       if (col === 'name') return String(it.name || '');
+      if (col === 'spec_detail') return partSpecDetail(it);
       if (col === 'stock') return Number(it.stock) || 0;
       if (col === 'cycle') return (it.cycle === null || it.cycle === undefined || it.cycle === '') ? null : Number(it.cycle);
       if (col === 'mode') return String(it.mode || '手動');
@@ -5468,6 +5469,7 @@
       const cols = [
         { key: 'part_no', label: '料號' },
         { key: 'name', label: '名稱' },
+        { key: 'spec_detail', label: '尺寸' },
         { key: 'stock', label: '目前庫存' },
         { key: 'cycle', label: '生產週期' },
         { key: 'mode', label: '模式' },
@@ -5486,6 +5488,7 @@
           return `<tr class="rv-row ${n % 2 ? 'rv-odd' : 'rv-even'}${canEdit ? ' cursor-pointer' : ''}" data-part="${invEsc(it.part_no)}">` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono font-semibold">${invEsc(it.part_no)}</td>` +
             `<td class="px-3 py-2 border border-gray-800">${invEsc(it.name || '')}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono">${invEsc(partSpecDetail(it) || '-')}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono text-right ${stockCls}">${invEsc(it.stock)}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(safetyCycleText(it.cycle))}</td>` +
             `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(it.mode === '自動' ? '自動' : '手動')}</td>` +
