@@ -86,8 +86,10 @@
     /* 清單模式的結果表格：表格再寬也不把上面的查詢區撐寬（平板直放、手機時「清除」才不會被推到畫面外），表格在自己的框裡左右滑 */
     #resultContainer > .overflow-x-auto { width: 0; min-width: 100%; }
     #moResult > .overflow-x-auto { width: 0; min-width: 100%; }
+    #invLowResult > .overflow-x-auto { width: 0; min-width: 100%; }
     /* main 是直向 flex，#viewInventory 的 mx-auto 會讓寬度依內容縮小；總覽改用整排可用寬度 */
     #viewInventory:has(> #invBoxOverview:not(.hidden)),
+    #viewInventory:has(> #invBoxLow:not(.hidden)),
     #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMovements) { width: 100%; max-width: none; }
     #invLookupMovements > .overflow-x-auto { width: 0; min-width: 100%; }
     #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 100%; max-width: none; }
@@ -96,11 +98,15 @@
     /* 電腦上的出入庫總覽、庫存異動查詢結果：縮小為可用寬度的 54%，左右置中；手機和平板不變 */
     @media (min-width: 1200px) {
       #viewInventory:has(> #invBoxOverview:not(.hidden)),
+      #viewInventory:has(> #invBoxLow:not(.hidden)),
       #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMovements),
       #viewInventory:has(> #invBoxLookup:not(.hidden) #invLookupMatches) { width: 54%; max-width: none; margin-left: auto; margin-right: auto; }
       #moResult > .overflow-x-auto { overflow-x: auto; }
       #moResult > .overflow-x-auto::-webkit-scrollbar { height: 10px; }
       #moResult > .overflow-x-auto::-webkit-scrollbar-thumb { background: #9ca3af; border-radius: 5px; }
+      #invLowResult > .overflow-x-auto { overflow-x: auto; }
+      #invLowResult > .overflow-x-auto::-webkit-scrollbar { height: 10px; }
+      #invLowResult > .overflow-x-auto::-webkit-scrollbar-thumb { background: #9ca3af; border-radius: 5px; }
     }
     #woDrawingBox .wo-seq { flex: 0 0 1.5rem; text-align: center; font-size: 0.75rem; color: #9ca3af; font-variant-numeric: tabular-nums; white-space: nowrap; }
     @media (min-width: 600px) {
@@ -358,7 +364,7 @@
         <div class="flex flex-wrap bg-gray-900 p-1 rounded-lg border border-gray-800 text-xs font-semibold gap-1">
           <button id="invTabBtnOverview" onclick="switchInvTab('overview')" class="px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition">出入庫總覽</button>
           <button id="invTabBtnLookup" onclick="switchInvTab('lookup')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">庫存異動查詢</button>
-          <button id="invTabBtnLow" onclick="switchInvTab('low')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">低庫存清單</button>
+          <button id="invTabBtnLow" onclick="switchInvTab('low')" aria-label="安全庫存總覽" style="position:relative" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition"><span aria-hidden="true" class="invisible">低庫存清單</span><span aria-hidden="true" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;white-space:nowrap;pointer-events:none">安全庫存總覽</span></button>
           <button id="invTabBtnRd" onclick="switchInvTab('rd')" class="px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">回廠日期</button>
         </div>
       </div>
@@ -565,11 +571,18 @@
         <div id="invLookupResult" class="space-y-4"></div>
       </div>
 
-      <!-- 子頁 3：低庫存清單 -->
+      <!-- 子頁 3：安全庫存總覽 -->
       <div id="invBoxLow" class="hidden space-y-4">
         <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-3 shadow-xl">
-          <p class="text-sm text-gray-400">列出「目前庫存 ≤ 安全庫存」的配件（只計算有設定安全庫存的料號）。</p>
-          <button onclick="loadLowStock()" class="w-full bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold py-2.5 rounded-lg transition shadow-md shadow-blue-600/30">重新整理低庫存清單</button>
+          <h2 class="text-lg font-bold text-gray-100">安全庫存總覽</h2>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+            <button type="button" onclick="loadSafetyOverview()" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-500 text-gray-100 font-semibold py-2.5 px-4 rounded-lg transition shadow-md shadow-blue-600/30">重新整理</button>
+            <label class="inline-flex items-center gap-2 text-sm text-gray-300 select-none cursor-pointer">
+              <input type="checkbox" id="safetyOvOnlyAlert" checked onchange="renderSafetyOverview()"
+                     class="rounded border-gray-600 bg-gray-950 text-blue-600 focus:ring-blue-500">
+              只顯示需注意
+            </label>
+          </div>
         </div>
         <div id="invLowResult" class="space-y-2"></div>
       </div>
@@ -798,7 +811,7 @@
       </div>
     </div>
     <!-- 版本號（頁面最下方，每一頁都看得到） -->
-    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v73</p>
+    <p id="appVersion" class="mt-auto text-center text-xs text-gray-500 pt-8 pb-2 select-none">v74</p>
   </main>
 
   <!-- ==================== 新增資料彈窗 (Modal) ==================== -->
@@ -1115,6 +1128,52 @@
         <button type="button" id="dwBtnSave" onclick="saveDrawing('update')" class="hidden flex-1 bg-green-600 hover:bg-green-500 text-gray-100 font-semibold py-2.5 rounded-lg transition shadow-md shadow-green-600/30">儲存</button>
         <button type="button" id="dwBtnDelete" onclick="deleteDrawing()" class="hidden bg-red-600 hover:bg-red-500 text-gray-100 font-semibold px-4 py-2.5 rounded-lg transition shadow-md shadow-red-600/30">刪除</button>
         <button type="button" onclick="resetDwForm()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 font-semibold px-4 py-2.5 rounded-lg transition">清除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 安全庫存編輯（只有管理員） ==================== -->
+  <div id="safetyModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="safetyModalTitle">
+    <div class="bg-gray-900 border border-gray-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl overflow-y-auto max-h-[92vh]">
+      <div class="flex justify-between items-center border-b border-gray-800 pb-3">
+        <h3 id="safetyModalTitle" class="text-lg font-bold text-gray-100 tracking-wide">安全庫存設定</h3>
+        <button type="button" onclick="closeSafetyModal()" aria-label="關閉" class="w-9 h-9 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-100 hover:bg-gray-800 transition">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 text-sm">
+        <div>
+          <p class="text-xs text-gray-400">料號</p>
+          <p id="safetyPartNo" class="font-mono font-semibold text-gray-100 mt-0.5">-</p>
+        </div>
+        <div>
+          <p class="text-xs text-gray-400">目前庫存</p>
+          <p id="safetyStock" class="font-mono font-semibold text-gray-100 mt-0.5">-</p>
+        </div>
+        <div class="col-span-2">
+          <p class="text-xs text-gray-400">名稱</p>
+          <p id="safetyName" class="font-semibold text-gray-100 mt-0.5">-</p>
+        </div>
+      </div>
+      <div>
+        <label for="safetyCycle" class="block text-xs font-medium text-gray-400 mb-1">生產週期</label>
+        <select id="safetyCycle" onchange="updateSafetyPreview()"
+                class="w-full bg-gray-950 border border-gray-700 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500"></select>
+      </div>
+      <div>
+        <p class="block text-xs font-medium text-gray-400 mb-1">模式</p>
+        <div class="flex bg-gray-950 p-1 rounded-lg border border-gray-800 text-sm font-semibold gap-1">
+          <button type="button" id="safetyModeAuto" onclick="setSafetyMode('自動')" class="flex-1 px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">自動</button>
+          <button type="button" id="safetyModeManual" onclick="setSafetyMode('手動')" class="flex-1 px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition">手動</button>
+        </div>
+      </div>
+      <div>
+        <label for="safetyManual" class="block text-xs font-medium text-gray-400 mb-1">手動安全庫存</label>
+        <input id="safetyManual" type="number" min="0" step="1" oninput="updateSafetyPreview()"
+               class="w-full bg-gray-950 border border-gray-700 text-gray-100 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
+      </div>
+      <div id="safetyPreview" class="bg-gray-950 border border-gray-800 rounded-lg p-3 space-y-1.5 text-sm text-gray-300"></div>
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="closeSafetyModal()" class="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-sm font-semibold py-2.5 rounded-lg transition">取消</button>
+        <button type="button" id="safetyBtnSave" onclick="saveSafetySetting()" class="flex-1 bg-green-600 hover:bg-green-500 text-gray-100 text-sm font-semibold py-2.5 rounded-lg transition shadow-md shadow-green-600/30">儲存</button>
       </div>
     </div>
   </div>
@@ -1770,6 +1829,10 @@
     const RV_ICON_LIST = `<path d="M2 4C1.44772 4 1 4.44772 1 5C1 5.55228 1.44772 6 2 6C2.55228 6 3.0001 5.55228 3.0001 5C3.0001 4.44772 2.55228 4 2 4Z" fill="currentColor"/> <path d="M7 4.25C6.58579 4.25 6.25 4.58579 6.25 5C6.25 5.41421 6.58579 5.75 7 5.75H22C22.4142 5.75 22.75 5.41421 22.75 5C22.75 4.58579 22.4142 4.25 22 4.25H7Z" fill="currentColor"/> <path d="M7 11.25C6.58579 11.25 6.25 11.5858 6.25 12C6.25 12.4142 6.58579 12.75 7 12.75H22C22.4142 12.75 22.75 12.4142 22.75 12C22.75 11.5858 22.4142 11.25 22 11.25H7Z" fill="currentColor"/> <path d="M6.25 19C6.25 18.5858 6.58579 18.25 7 18.25H22C22.4142 18.25 22.75 18.5858 22.75 19C22.75 19.4142 22.4142 19.75 22 19.75H7C6.58579 19.75 6.25 19.4142 6.25 19Z" fill="currentColor"/> <path d="M1 12C1 11.4477 1.44772 11 2 11C2.55228 11 3.0001 11.4477 3.0001 12C3.0001 12.5523 2.55238 13 2.0001 13C1.44782 13 1 12.5523 1 12Z" fill="currentColor"/> <path d="M2 18C1.44772 18 1 18.4477 1 19C1 19.5523 1.44772 20 2 20C2.55228 20 3.0001 19.5523 3.0001 19C3.0001 18.4477 2.55228 18 2 18Z" fill="currentColor"/>`;
     let lastResultList = [];
     let lastResultTotal = null; // 進階查詢的符合總筆數（其他查詢為 null）
+    let safetyOverviewList = null;
+    let safetyOvSort = { col: 'status', dir: 1 };
+    let safetyEditItem = null;
+    let safetyEditMode = '手動';
     let resultSort = (() => { try { const o = JSON.parse(localStorage.getItem('ui_state') || '{}').resultSort; return o && typeof o.col === 'string' && (o.dir === 1 || o.dir === -1) ? o : { col: null, dir: 1 }; } catch (e) { return { col: null, dir: 1 }; } })(); // 記住清單排序
     // 每次打開頁面預設清單；切換只在這次開啟期間有效
     let currentResultView = 'list';
@@ -1882,6 +1945,21 @@
       queryJumpRestoreScroll(st);
     }
 
+    function stockStatusClass(status) {
+      if (status === 'red') return 'text-red-400 font-bold';
+      if (status === 'yellow') return 'text-amber-400 font-bold';
+      return '';
+    }
+    function stockResultHTML(d, card) {
+      const stockText = (d && (d.stock === 0 || d.stock)) ? String(d.stock) : (card ? '—' : '');
+      if (!stockText && stockText !== '0') return card ? invEsc('—') : '';
+      const color = stockStatusClass(d && d.status);
+      if (authRole === 'A' && d && d.part_no) {
+        return `<button type="button" data-act="safety" class="${color || 'text-inherit'} underline decoration-dotted underline-offset-4">${invEsc(stockText)}</button>`;
+      }
+      return color ? `<span class="${color}">${invEsc(stockText)}</span>` : invEsc(stockText);
+    }
+
     // 清單模式：像 Excel 的表格（料號固定在左邊，可排序；詳細規格、備註直接顯示）
     function buildResultViewToggle(view, onChange) {
       const toggle = document.createElement('div');
@@ -1909,7 +1987,8 @@
           html: canQuick ? d => d.part_no ? `<button type="button" data-act="edit" title="點一下進入編輯" class="text-blue-300 hover:text-blue-200 underline decoration-dotted underline-offset-4">${invEsc(d.part_no)}</button>` : '' : null },
         { key: 'name', label: '名稱', get: d => d.name, th: '', td: 'rv-name' },
         { key: 'spec_detail', label: '詳細規格', get: d => partSpecDetail(d), th: '', td: '' },
-        { key: 'stock', label: '庫存', get: d => (d.stock === 0 || d.stock) ? d.stock : '', th: '', td: 'font-mono text-right' },
+        { key: 'stock', label: '庫存', get: d => (d.stock === 0 || d.stock) ? d.stock : '', th: '', td: 'font-mono text-right',
+          html: d => stockResultHTML(d, false) },
         { key: 'location_in', label: '當前儲位', get: d => d.location_in, th: '', td: 'font-mono' },
         { key: 'location_out', label: '組裝位置', get: d => d.location_out, th: '', td: '' },
         { key: 'category', label: '分類', get: d => d.category, th: '', td: '' },
@@ -1951,6 +2030,7 @@
           else if (canQuick && b.dataset.act === 'edit') quickEditPart(d.part_no);
           else if (canQuick && b.dataset.act === 'rd') quickAddReturnDate(d.part_no);
           else if (canQuick && b.dataset.act === 'rd-del') quickDeleteReturnDate(d.part_no, b);
+          else if (b.dataset.act === 'safety') openSafetyModal(d);
         });
         tbody.appendChild(tr);
       });
@@ -2002,7 +2082,6 @@
         card.dataset.partNo = data.part_no || '';
         card.className = "bg-gray-900 border border-gray-800 rounded-xl p-5 space-y-4 shadow-xl";
 
-        const stockText = (data.stock === 0 || data.stock) ? String(data.stock) : '—';
         const cell = (label, value, extra) => `<div class="bg-gray-950 p-2.5 rounded border border-gray-800"><span class="text-gray-400">${label}</span><p class="${extra || 'font-semibold'} text-gray-100 mt-0.5">${value}</p></div>`;
         card.innerHTML = `
           <div class="border-b border-gray-800 pb-3">
@@ -2018,7 +2097,7 @@
               <span class="text-gray-400">詳細規格</span>
               <p class="font-semibold text-gray-100 mt-0.5">${invEsc(partSpecDetail(data) || '-')}</p>
             </div>
-            ${cell('庫存', invEsc(stockText), 'font-mono font-extrabold')}
+            ${cell('庫存', stockResultHTML(data, true), 'font-mono font-extrabold')}
             ${cell('當前儲位', invEsc(data.location_in || '無'), 'font-mono font-extrabold')}
             ${cell('組裝位置', invEsc(data.location_out || '無'))}
             ${cell('分類', invEsc(data.category || '未分類'))}
@@ -2035,6 +2114,7 @@
           if (b.dataset.act === 'qj') queryJumpGo(data.part_no);
           else if (canQuickRd && b.dataset.act === 'rd') quickAddReturnDate(data.part_no);
           else if (canQuickRd && b.dataset.act === 'rd-del') quickDeleteReturnDate(data.part_no, b);
+          else if (b.dataset.act === 'safety') openSafetyModal(data);
         });
 
         container.appendChild(card);
@@ -2801,6 +2881,16 @@
           addModal.classList.add('hidden');
           clearExistingData();
         }
+      }
+      if (authRole !== 'A') closeSafetyModal();
+      const resultBox = document.getElementById('resultContainer');
+      const viewSearch = document.getElementById('viewSearch');
+      if (viewSearch && !viewSearch.classList.contains('hidden') && resultBox && resultBox.children.length && Array.isArray(lastResultList) && lastResultList.length) {
+        if (typeof lastResultTotal === 'number') renderResultList(lastResultList, lastResultTotal);
+        else renderResultList(lastResultList);
+      }
+      if (typeof safetyOverviewList !== 'undefined' && Array.isArray(safetyOverviewList) && document.getElementById('invBoxLow') && !document.getElementById('invBoxLow').classList.contains('hidden')) {
+        renderSafetyOverview();
       }
     }
 
@@ -3572,7 +3662,7 @@
     const API_RETRY_MSG = '連線較慢，正在重試…';
     const API_UNSURE_MSG = '連線逾時，無法確認剛才的操作有沒有成功，請先查詢確認結果，不要直接重複送出';
     const API_TIMEOUT_MSG = '連線逾時，請再試一次';
-    const API_WRITE_ACTIONS = ['addMovement', 'deleteMovement', 'addData', 'updateData', 'setPause', 'addHandler', 'removeHandler', 'addOption', 'renameOption', 'deleteOption', 'saveWorkOrder', 'replaceWorkOrder', 'deleteWorkOrder', 'restoreWorkOrder', 'importWorkOrders', 'addDrawing', 'updateDrawing', 'deleteDrawing', 'addReturnDate', 'deleteReturnDate', 'setWorkOrderDone'];
+    const API_WRITE_ACTIONS = ['addMovement', 'deleteMovement', 'addData', 'updateData', 'setPause', 'addHandler', 'removeHandler', 'addOption', 'renameOption', 'deleteOption', 'saveWorkOrder', 'replaceWorkOrder', 'deleteWorkOrder', 'restoreWorkOrder', 'importWorkOrders', 'addDrawing', 'updateDrawing', 'deleteDrawing', 'addReturnDate', 'deleteReturnDate', 'setWorkOrderDone', 'setSafetySetting'];
     function apiLimitMs(action) {
       const t = window.__WO_TIMEOUT_MS;
       if (action === 'ocrWorkOrderCols') { const o = window.__OCR_TIMEOUT_MS; return (typeof o === 'number' && o > 0) ? o : OCR_TIMEOUT_MS; }
@@ -3699,6 +3789,19 @@
             if (p.action === 'deleteReturnDate') return arr.some(x => String(x.id) === String(p.id)) ? 'not' : 'landed';
             return 'unsure';
           }
+          case 'setSafetySetting': {
+            const r = await apiCheckGet({ action: 'getStock', part_no: p.part_no, limit: 1 });
+            if (!ok(r) || !r.data) return 'unsure';
+            const d = r.data;
+            const blank = v => v === '' || v === null || v === undefined;
+            const numOrNull = v => blank(v) ? null : Number(v);
+            const wantCycle = numOrNull(p.cycle), gotCycle = numOrNull(d.cycle);
+            const wantMode = blank(p.mode) ? '手動' : String(p.mode);
+            const gotMode = blank(d.mode) ? '手動' : String(d.mode);
+            const wantManual = numOrNull(p.manual_safety), gotManual = numOrNull(d.manual_safety);
+            const sameNum = (a, b) => (a === null && b === null) || (isFinite(a) && isFinite(b) && a === b);
+            return (sameNum(wantCycle, gotCycle) && wantMode === gotMode && sameNum(wantManual, gotManual)) ? 'landed' : 'not';
+          }
           case 'setWorkOrderDone': {
             const r = await apiCheckPost({ action: 'getWorkOrders', password: pw });
             if (!ok(r) || !Array.isArray(r.data)) return 'unsure';
@@ -3746,6 +3849,27 @@
         } else if (p.action === 'setPause') {
           const on = p.on === true || p.on === 'true';
           out.data = { paused: on, until: null, by: on ? 'manual' : null };
+        } else if (p.action === 'setSafetySetting') {
+          const r = await apiCheckGet({ action: 'getStock', part_no: p.part_no, limit: 1 });
+          if (r && r.status === 'success' && r.data) {
+            const d = r.data;
+            out.data = {
+              part_no: (d.part && d.part.part_no) || p.part_no,
+              name: (d.part && d.part.name) || '',
+              stock: d.stock,
+              cycle: d.cycle,
+              mode: d.mode,
+              manual_safety: d.manual_safety,
+              daily_use: d.daily_use,
+              safety: d.safety,
+              reorder: d.reorder,
+              source: d.source,
+              auto_fallback: d.auto_fallback,
+              status: d.status,
+              last_modified: d.last_modified,
+              modified_by: d.modified_by
+            };
+          }
         }
       } catch (e) {}
       return out;
@@ -5147,37 +5271,260 @@
         document.getElementById('invLookupReturnSlot').appendChild(rdBox);
     }
 
-    // ---------- 低庫存清單 ----------
-    async function loadLowStock() {
+    // ---------- 安全庫存總覽 ----------
+    function safetyCeil(val) { return Math.ceil(val - 1e-9); }
+    function safetyStatusRank(st) {
+      if (st === 'red') return 0;
+      if (st === 'yellow') return 1;
+      if (st === 'ok') return 2;
+      return 3;
+    }
+    function safetyStatusText(st) {
+      if (st === 'red') return '快斷料了';
+      if (st === 'yellow') return '該申購了';
+      if (st === 'ok') return '正常';
+      return '未設定';
+    }
+    function safetyStatusClass(st) {
+      if (st === 'red') return 'text-red-400 font-bold';
+      if (st === 'yellow') return 'text-amber-400 font-bold';
+      if (st === 'ok') return 'text-green-400';
+      return 'text-gray-500';
+    }
+    function safetyCycleText(cycle) {
+      return (cycle !== null && cycle !== undefined && cycle !== '' && isFinite(Number(cycle))) ? (Number(cycle) + ' 天') : '未設定';
+    }
+    function safetyStockText(it) {
+      if (it.safety === null || it.safety === undefined || it.safety === '') return '未設定';
+      const tag = it.source === 'auto' ? '自動' : (it.source === 'manual' ? '手填' : '');
+      return tag ? (it.safety + ' ' + tag) : String(it.safety);
+    }
+    function safetyReorderText(it) {
+      return (it.reorder === null || it.reorder === undefined || it.reorder === '') ? '-' : String(it.reorder);
+    }
+    function safetyFindItem(partNo) {
+      const key = String(partNo || '').trim().toUpperCase();
+      const fromOv = (safetyOverviewList || []).find(x => x && String(x.part_no || '').trim().toUpperCase() === key);
+      if (fromOv) return fromOv;
+      return (lastResultList || []).find(x => x && String(x.part_no || '').trim().toUpperCase() === key) || null;
+    }
+    function applySafetyFields(target, src) {
+      if (!target || !src) return;
+      ['cycle', 'mode', 'manual_safety', 'daily_use', 'safety', 'reorder', 'source', 'auto_fallback', 'status', 'last_modified', 'modified_by', 'stock', 'name'].forEach(k => {
+        if (src[k] !== undefined) target[k] = src[k];
+      });
+    }
+    function fillSafetyCycleOptions() {
+      const sel = document.getElementById('safetyCycle');
+      if (!sel || sel.options.length) return;
+      sel.innerHTML = '<option value="">未設定</option>' + Array.from({ length: 26 }, (_, i) => {
+        const d = (i + 1) * 7;
+        return `<option value="${d}">${d} 天</option>`;
+      }).join('');
+    }
+    function setSafetyMode(mode) {
+      safetyEditMode = mode === '自動' ? '自動' : '手動';
+      const on = 'flex-1 px-3 py-1.5 rounded-md bg-blue-600 text-gray-100 transition';
+      const off = 'flex-1 px-3 py-1.5 rounded-md text-gray-400 hover:text-gray-100 transition';
+      const autoBtn = document.getElementById('safetyModeAuto');
+      const manBtn = document.getElementById('safetyModeManual');
+      if (autoBtn) autoBtn.className = safetyEditMode === '自動' ? on : off;
+      if (manBtn) manBtn.className = safetyEditMode === '手動' ? on : off;
+      updateSafetyPreview();
+    }
+    function safetyPreviewCalc() {
+      const item = safetyEditItem || {};
+      const daily = Number(item.daily_use) || 0;
+      const cycleRaw = document.getElementById('safetyCycle').value;
+      const cycleNum = cycleRaw === '' ? null : Number(cycleRaw);
+      const cycle = (cycleNum !== null && isFinite(cycleNum) && cycleNum > 0 && cycleNum % 7 === 0) ? cycleNum : null;
+      const manRaw = document.getElementById('safetyManual').value;
+      const manual = (manRaw === '' || manRaw === null || manRaw === undefined || !isFinite(Number(manRaw))) ? null : Number(manRaw);
+      const mode = safetyEditMode === '自動' ? '自動' : '手動';
+      let safety = null, reorder = null, source = null, hint = '';
+      if (mode === '自動' && cycle !== null && daily > 0) {
+        safety = safetyCeil(daily * cycle * 0.4);
+        reorder = safetyCeil(daily * cycle + safety);
+        source = 'auto';
+      } else {
+        safety = manual;
+        reorder = null;
+        source = manual !== null ? 'manual' : null;
+        if (mode === '自動' && cycle === null) hint = '請填生產週期';
+        else if (mode === '自動' && daily === 0) hint = '近 90 天無出貨紀錄，暫用手填值';
+      }
+      return { daily, safety, reorder, source, hint };
+    }
+    function updateSafetyPreview() {
+      const box = document.getElementById('safetyPreview');
+      if (!box) return;
+      const p = safetyPreviewCalc();
+      const safetyLine = p.safety === null ? '未設定' : (p.safety + (p.source === 'auto' ? ' 自動' : ' 手填'));
+      const reorderLine = p.reorder === null ? '-' : String(p.reorder);
+      box.innerHTML = `
+        <p>日用量（近 90 天）：<span class="font-mono text-gray-100">${invEsc(p.daily)}</span></p>
+        <p>安全庫存：<span class="font-mono text-gray-100">${invEsc(safetyLine)}</span></p>
+        <p>申購庫存點：<span class="font-mono text-gray-100">${invEsc(reorderLine)}</span></p>
+        ${p.hint ? `<p class="text-amber-400">${invEsc(p.hint)}</p>` : ''}`;
+    }
+    function closeSafetyModal() {
+      const m = document.getElementById('safetyModal');
+      if (m) m.classList.add('hidden');
+      safetyEditItem = null;
+    }
+    function openSafetyModal(item) {
+      if (authRole !== 'A' || !item || !item.part_no) return;
+      fillSafetyCycleOptions();
+      safetyEditItem = item;
+      document.getElementById('safetyPartNo').textContent = item.part_no || '-';
+      document.getElementById('safetyName').textContent = item.name || '-';
+      document.getElementById('safetyStock').textContent = (item.stock === 0 || item.stock) ? String(item.stock) : '-';
+      const cycle = (item.cycle !== null && item.cycle !== undefined && item.cycle !== '' && Number(item.cycle) % 7 === 0) ? String(Number(item.cycle)) : '';
+      document.getElementById('safetyCycle').value = cycle;
+      document.getElementById('safetyManual').value = (item.manual_safety === 0 || item.manual_safety) ? String(item.manual_safety) : '';
+      setSafetyMode(item.mode === '自動' ? '自動' : '手動');
+      document.getElementById('safetyModal').classList.remove('hidden');
+    }
+    async function saveSafetySetting() {
+      if (authRole !== 'A' || !authPassword || !safetyEditItem) return;
+      const btn = document.getElementById('safetyBtnSave');
+      const partNo = safetyEditItem.part_no;
+      const cycle = document.getElementById('safetyCycle').value;
+      const manRaw = document.getElementById('safetyManual').value;
+      const payload = {
+        action: 'setSafetySetting',
+        password: authPassword,
+        part_no: partNo,
+        cycle: cycle === '' ? '' : Number(cycle),
+        mode: safetyEditMode === '自動' ? '自動' : '手動',
+        manual_safety: manRaw === '' ? '' : Number(manRaw)
+      };
+      try {
+        const result = await withBusy(btn, () => invApiPost(payload), '儲存中…');
+        if (!result) return;
+        if (handleAuthError(result)) return;
+        if (result.status !== 'success') {
+          uiAlert(result.message || '儲存失敗');
+          return;
+        }
+        const data = result.data || {};
+        closeSafetyModal();
+        const key = String(partNo).trim().toUpperCase();
+        (lastResultList || []).forEach(it => {
+          if (it && String(it.part_no || '').trim().toUpperCase() === key) applySafetyFields(it, data);
+        });
+        const resultBox = document.getElementById('resultContainer');
+        if (resultBox && resultBox.children.length && Array.isArray(lastResultList) && lastResultList.length) {
+          if (typeof lastResultTotal === 'number') renderResultList(lastResultList, lastResultTotal);
+          else renderResultList(lastResultList);
+        }
+        if (Array.isArray(safetyOverviewList)) {
+          const hit = safetyOverviewList.find(x => x && String(x.part_no || '').trim().toUpperCase() === key);
+          if (hit) applySafetyFields(hit, data);
+          else safetyOverviewList.push(Object.assign({ part_no: partNo }, data));
+          renderSafetyOverview();
+        }
+        showInvToast(result.message || '安全庫存設定已儲存', 'success');
+      } catch (err) {
+        console.error(err);
+        uiAlert((err.apiMessage || '連線失敗，請確認網路或 API 設定'));
+      }
+    }
+    function safetyOvSortValue(it, col) {
+      if (col === 'part_no') return String(it.part_no || '');
+      if (col === 'name') return String(it.name || '');
+      if (col === 'stock') return Number(it.stock) || 0;
+      if (col === 'cycle') return (it.cycle === null || it.cycle === undefined || it.cycle === '') ? null : Number(it.cycle);
+      if (col === 'mode') return String(it.mode || '手動');
+      if (col === 'daily_use') return Number(it.daily_use) || 0;
+      if (col === 'safety') return (it.safety === null || it.safety === undefined || it.safety === '') ? null : Number(it.safety);
+      if (col === 'reorder') return (it.reorder === null || it.reorder === undefined || it.reorder === '') ? null : Number(it.reorder);
+      if (col === 'status') return safetyStatusRank(it.status);
+      return '';
+    }
+    function renderSafetyOverview() {
+      const box = document.getElementById('invLowResult');
+      if (!box || !Array.isArray(safetyOverviewList)) return;
+      const onlyAlert = !!(document.getElementById('safetyOvOnlyAlert') && document.getElementById('safetyOvOnlyAlert').checked);
+      let rows = safetyOverviewList.filter(it => !onlyAlert || it.status === 'red' || it.status === 'yellow');
+      const col = safetyOvSort.col;
+      const dir = safetyOvSort.dir;
+      rows = rows.slice().sort((a, b) => {
+        const va = safetyOvSortValue(a, col || 'status'), vb = safetyOvSortValue(b, col || 'status');
+        if (va === null || vb === null) {
+          if (va === vb) return String(a.part_no || '').localeCompare(String(b.part_no || ''), 'zh-Hant', { numeric: true });
+          return va === null ? 1 : -1;
+        }
+        let cmp = 0;
+        if (typeof va === 'number' && typeof vb === 'number') cmp = va - vb;
+        else cmp = String(va).localeCompare(String(vb), 'zh-Hant', { numeric: true });
+        if (cmp) return cmp * dir;
+        return String(a.part_no || '').localeCompare(String(b.part_no || ''), 'zh-Hant', { numeric: true });
+      });
+      if (!rows.length) {
+        box.innerHTML = `<div class="bg-green-950/40 border border-green-800/50 rounded-xl p-6 text-center text-green-400">${onlyAlert ? '目前沒有需要注意的配件' : '目前沒有配件資料'}</div>`;
+        return;
+      }
+      const cols = [
+        { key: 'part_no', label: '料號' },
+        { key: 'name', label: '名稱' },
+        { key: 'stock', label: '目前庫存' },
+        { key: 'cycle', label: '生產週期' },
+        { key: 'mode', label: '模式' },
+        { key: 'daily_use', label: '日用量' },
+        { key: 'safety', label: '安全庫存' },
+        { key: 'reorder', label: '申購庫存點' },
+        { key: 'status', label: '狀態' }
+      ];
+      const arrow = c => safetyOvSort.col === c ? (safetyOvSort.dir > 0 ? ' ▲' : ' ▼') : '';
+      const canEdit = authRole === 'A';
+      const html = '<div class="text-sm text-gray-400 mb-2">共 ' + rows.length + ' 筆</div>' +
+        '<div class="overflow-x-auto rounded-lg border border-gray-800"><table class="rv-table w-full text-sm text-gray-200 border-collapse">' +
+        '<thead><tr>' + cols.map(c => `<th data-col="${c.key}" class="px-3 py-2 text-left font-bold whitespace-nowrap bg-gray-800 border border-gray-700 cursor-pointer select-none">${c.label}<span class="text-blue-400">${arrow(c.key)}</span></th>`).join('') + '</tr></thead><tbody>' +
+        rows.map((it, n) => {
+          const stockCls = stockStatusClass(it.status);
+          return `<tr class="rv-row ${n % 2 ? 'rv-odd' : 'rv-even'}${canEdit ? ' cursor-pointer' : ''}" data-part="${invEsc(it.part_no)}">` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono font-semibold">${invEsc(it.part_no)}</td>` +
+            `<td class="px-3 py-2 border border-gray-800">${invEsc(it.name || '')}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono text-right ${stockCls}">${invEsc(it.stock)}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(safetyCycleText(it.cycle))}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(it.mode === '自動' ? '自動' : '手動')}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono text-right">${invEsc(it.daily_use)}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap">${invEsc(safetyStockText(it))}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap font-mono text-right">${invEsc(safetyReorderText(it))}</td>` +
+            `<td class="px-3 py-2 border border-gray-800 whitespace-nowrap ${safetyStatusClass(it.status)}">${invEsc(safetyStatusText(it.status))}</td>` +
+            `</tr>`;
+        }).join('') + '</tbody></table></div>';
+      box.innerHTML = html;
+      box.querySelectorAll('th[data-col]').forEach(th => {
+        th.onclick = () => {
+          const k = th.dataset.col;
+          safetyOvSort = safetyOvSort.col === k ? { col: k, dir: -safetyOvSort.dir } : { col: k, dir: 1 };
+          renderSafetyOverview();
+        };
+      });
+      if (canEdit) {
+        box.querySelectorAll('tr[data-part]').forEach(tr => {
+          tr.addEventListener('click', () => {
+            const it = safetyFindItem(tr.dataset.part);
+            if (it) openSafetyModal(it);
+          });
+        });
+      }
+    }
+    // 舊名稱保留：低庫存清單已升級為安全庫存總覽
+    function loadLowStock() { return loadSafetyOverview(); }
+    async function loadSafetyOverview() {
       const box = document.getElementById('invLowResult');
       box.innerHTML = `<div class="text-center text-gray-400 py-6"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-gray-700 border-t-blue-500 mb-2"></div><p>計算中…</p></div>`;
       try {
-        const result = await invApiPost({ action: 'getLowStock', password: authPassword });
-        if (handleAuthError(result)) {
-          box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">請先登入</div>`;
-          return;
-        }
+        const result = await invApiGet({ action: 'getSafetyOverview' });
         if (result.status !== 'success') {
           box.innerHTML = `<div class="bg-red-950/40 border border-red-800/50 rounded-xl p-6 text-center text-red-400">${invEsc(result.message || '讀取失敗')}</div>`;
           return;
         }
-        const list = result.data || [];
-        if (list.length === 0) {
-          box.innerHTML = `<div class="bg-green-950/40 border border-green-800/50 rounded-xl p-6 text-center text-green-400">目前沒有低於安全庫存的配件</div>`;
-          return;
-        }
-        box.innerHTML = `<div class="text-sm text-gray-400 mb-2">共 ${list.length} 項低於安全庫存：</div>` + list.map(it => `
-          <button type="button" data-part="${invEsc(it.part_no)}" onclick="invOpenLookup(this.dataset.part)"
-                  class="w-full text-left flex items-center justify-between bg-gray-900 border border-gray-800 hover:border-amber-600/60 rounded-xl px-4 py-3 gap-3 transition">
-            <div class="min-w-0">
-              <p class="font-mono font-semibold text-gray-100">${invEsc(it.part_no)}</p>
-              <p class="text-sm text-gray-300 truncate">${invEsc(it.name || '')}</p>
-            </div>
-            <div class="text-right whitespace-nowrap">
-              <p class="font-mono font-extrabold text-xl ${Number(it.stock) <= 0 ? 'text-red-400' : 'text-amber-400'}">${invEsc(it.stock)}</p>
-              <p class="text-xs text-gray-500">安全 ${invEsc(it.safety)}</p>
-            </div>
-          </button>`).join('');
+        safetyOverviewList = Array.isArray(result.data) ? result.data : [];
+        renderSafetyOverview();
       } catch (err) {
         console.error(err);
         box.innerHTML = '';
@@ -5186,7 +5533,7 @@
     }
 
     function invOpenLookup(partNo) {
-      setInvLookupMode('part_no'); // 從序號或低庫存清單點進來的是完整料號
+      setInvLookupMode('part_no'); // 從序號或安全庫存總覽點進來的是完整料號
       document.getElementById('invLookupPartNo').value = partNo;
       switchInvTab('lookup');
       invLookup();
